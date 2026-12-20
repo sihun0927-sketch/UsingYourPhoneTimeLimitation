@@ -1,0 +1,7 @@
+#!/bin/sh
+# 커밋 메시지의 첫 줄을 검사한다. 연결하는 방법은 README.md에 있다.
+
+# 편집기로 쓴 메시지에는 git이 나중에 지울 주석과 빈 줄이 아직 들어 있다.
+subject=$(git stripspace --strip-comments <"$1" | head -n 1)
+
+exec sh "$(dirname "$0")/../scripts/check-commit-subject.sh" "$subject"
