@@ -9,7 +9,7 @@
 - Modify: `ui/MainActivity.kt`, `ui/AppViewModel.kt`, `docs/device-checklist.md`, `README.md`(설치 방법과 탈출구 설명)
 
 **Interfaces:**
-- Consumes: [`11-service-blocking.md`](11-service-blocking.md)의 `LimitService`, `DataStoreSettings.flow`(기록). [`10-limit-engine.md`](10-limit-engine.md)의 `EngineState`, `Persisted`, `DayRecord`. [`8-device-probe.md`](8-device-probe.md)의 `Permissions`.
+- Consumes: [`11-service-blocking.md`](11-service-blocking.md)의 `LimitService`, `DataStoreSettings.flow`(기록). [`10-limit-engine.md`](10-limit-engine.md)의 `EngineState`, `Persisted`, `DayRecord`. [`9-usage-rules.md`](9-usage-rules.md)의 `UsageDay`. [`12-setup-settings.md`](12-setup-settings.md)가 만드는 `AppViewModel`. [`8-device-probe.md`](8-device-probe.md)의 `Permissions`.
 
 정해 둔 것:
 - 첫 화면: 오늘 사용일의 `사용 시간 H시간 M분`과 `남은 시간 H시간 M분`을 크게, 차단 중이면 `차단 중 · HH:MM에 풀립니다`. 아래에 지난 7 사용일의 막대(날짜 라벨, 일일 한도 선). 기록이 없는 날은 빈 칸으로 둔다.
@@ -35,4 +35,4 @@
   12. Task 7 목록의 2, 5, 10, 11번을 최종 빌드로 다시 확인한다.
 
 - [ ] **Step 4:** 커밋 `feat: 첫 화면과 7일 기록 추가`. 확인 결과를 PR 본문에 요약해 PR을 열고 멈춘다.
-- [ ] **Step 5:** 병합 뒤에 할 일(스펙 5.9)은 이슈 #13의 완료 조건을 따른다.
+- [ ] **Step 5:** 병합 뒤 이슈 #13의 완료 조건대로 실사용 검증 일수(스펙 5.9)를 묻는다.

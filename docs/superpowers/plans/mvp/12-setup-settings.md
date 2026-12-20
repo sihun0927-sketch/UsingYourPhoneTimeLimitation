@@ -10,7 +10,7 @@
 - Test: `app/src/test/java/app/phonelimit/data/SettingsRepositoryTest.kt`
 
 **Interfaces:**
-- Consumes: [`10-limit-engine.md`](10-limit-engine.md)의 `SettingsStore`, `Persisted`. [`9-usage-rules.md`](9-usage-rules.md)의 `Config`, `LimitState`, `LimitRules`, `ExemptChange`, `ExemptTimeline`, `ExemptRules`. [`8-device-probe.md`](8-device-probe.md)의 `SystemRoles`, `SystemRolesResolver`, `Permissions`, `UsageEventSource.approxDailyAverage`. [`11-service-blocking.md`](11-service-blocking.md)의 `DataStoreSettings`, `LimitService`.
+- Consumes: [`10-limit-engine.md`](10-limit-engine.md)의 `SettingsStore`, `Persisted`. [`9-usage-rules.md`](9-usage-rules.md)의 `Config`, `UsageDay`, `PendingLimit`, `LimitState`, `LimitRules`, `ExemptChange`, `ExemptTimeline`, `ExemptRules`. [`8-device-probe.md`](8-device-probe.md)의 `SystemRoles`, `SystemRolesResolver`, `Permissions`, `UsageEventSource.approxDailyAverage`. [`11-service-blocking.md`](11-service-blocking.md)의 `DataStoreSettings`, `LimitService`.
 - Produces:
 
 ```kotlin
