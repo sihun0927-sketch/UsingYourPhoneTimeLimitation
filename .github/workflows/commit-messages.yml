@@ -1,0 +1,22 @@
+name: 커밋 메시지 검사
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # 작업 이름이 ruleset protect-main의 필수 검사 이름이다. 바꾸면 PR이 병합되지 않는다.
+  commit-messages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: PR의 커밋 메시지 검사
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: sh scripts/check-commit-range.sh "origin/$GITHUB_BASE_REF" "$HEAD_SHA"
