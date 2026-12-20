@@ -19,7 +19,7 @@
 - 인터넷 권한은 테스트가 강제한다. 어느 빌드 변형이든 병합된 매니페스트에 `INTERNET` 권한이 있으면 아래 단위 테스트 명령이 실패한다. 라이브러리가 끌고 들어온 권한도 잡도록 소스 매니페스트가 아니라 병합 결과를 검사한다. 데이터는 폰 안에만 둔다.
 - 코드 검토에서 판단할 규칙(숫자 상수의 위치, 패키지 이름을 코드에 고정하지 않기, 화면 문구의 언어와 용어)은 `CODING_STANDARDS.md`에 있다.
 - 차단 화면에는 연장, 해제, 비상용 조작이 없다. 앱은 자신의 삭제나 강제 종료를 막는 기능을 넣지 않는다.
-- 저장소 규칙은 `CLAUDE.md`를 따른다. 아래 "PR 묶음"마다 이슈 하나, 브랜치 하나, PR 하나를 만들고, PR을 연 뒤 본인의 병합을 기다린다. 커밋 메시지는 `<type>: <한국어 요약>`.
+- 저장소 규칙은 `docs/agents/git-workflow.md`를 따른다. 아래 "PR 묶음"마다 이슈 하나, 브랜치 하나, PR 하나를 만들고, PR을 연 뒤 본인의 병합을 기다린다. 커밋 메시지는 `<type>: <한국어 요약>`.
 - 단위 테스트 명령: `./gradlew :core:test :app:testDebugUnitTest`. 빌드 명령: `./gradlew :app:assembleDebug`. 기기 설치: `./gradlew :app:installDebug`.
 
 ## PR 묶음
@@ -102,7 +102,7 @@ docs/device-checklist.md    기기에서만 확인되는 항목과 결과 기록
 
 **Files:**
 - Create: `settings.gradle.kts`, `build.gradle.kts`, `gradle/libs.versions.toml`, `gradlew`, `gradlew.bat`, `gradle/wrapper/*`, `.gitignore`, `core/build.gradle.kts`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/app/phonelimit/ui/MainActivity.kt`, `app/src/main/res/values/strings.xml`, `docs/device-checklist.md`, 병합된 매니페스트 검사(Gradle 검사 작업이든 단위 테스트든 구현자가 고른다)
-- Modify: `CLAUDE.md` (빌드, 테스트, 설치 명령 세 줄을 "저장소 규칙" 아래 `### 명령`으로 추가)
+- Modify: `CLAUDE.md` (빌드, 테스트, 설치 명령 세 줄을 독립된 `## 명령` 절로 추가)
 
 **Interfaces:**
 - Produces: 위 Global Constraints의 Gradle 명령 세 개가 동작하는 두 모듈(`core`, `app`) 프로젝트와, Global Constraints의 두 장치(모듈 경계, 병합된 매니페스트 검사). `MainActivity`는 Compose로 앱 이름만 표시한다.
