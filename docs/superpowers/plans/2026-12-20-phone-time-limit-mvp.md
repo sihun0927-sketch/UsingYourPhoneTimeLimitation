@@ -28,11 +28,18 @@
 | PR | 브랜치(번호는 만든 이슈 번호) | Task | 병합 조건에 더할 것 |
 |---|---|---|---|
 | 1 | `chore/<n>-android-scaffold` | 1 | 빈 앱이 본인 폰에 설치되어 열린다 |
-| 2 | `feat/<n>-core-logic` | 2, 3, 4, 5 | 단위 테스트 통과 |
-| 3 | `feat/<n>-service-blocking` | 6, 7 | Task 7의 기기 확인 목록 결과 |
-| 4 | `feat/<n>-screens` | 8, 9 | Task 9의 기기 확인 목록 결과 |
+| 2 | `feat/<n>-device-probe` | 6A | Task 6A의 기기 확인 결과 |
+| 3 | `feat/<n>-usage-rules` | 2, 3, 4 | 단위 테스트 통과 |
+| 4 | `feat/<n>-limit-engine` | 5 | 단위 테스트 통과 |
+| 5 | `feat/<n>-service-blocking` | 6B, 7 | Task 7의 기기 확인 목록 결과 |
+| 6 | `feat/<n>-setup-settings` | 8 | 단위 테스트 통과, 첫 설정을 본인 폰에서 끝까지 한 번 밟은 결과 |
+| 7 | `feat/<n>-home-screen` | 9 | Task 9의 기기 확인 목록 결과 |
 
-각 PR은 앞 PR이 `main`에 병합된 뒤 최신 `main`에서 브랜치를 만든다.
+실행 순서는 이 표의 PR 번호 순서다. 아래 Task 절의 번호 순서와 다르다(Task 6A가 Task 2보다 먼저다).
+
+각 PR은 앞 PR이 `main`에 병합된 뒤 최신 `origin/main`에서 브랜치를 만든다. PR마다 Orca worktree 하나를 만들어 그 안에서 작업하고(`orca worktree create`, 사용법은 `orca skills get orca-cli`), PR이 병합되면 그 worktree와 브랜치를 지운다.
+
+PR 2를 앞에 둔 이유: "이 폰에서 사용 기록을 읽고 다른 앱을 덮을 수 있는가"가 이 계획의 가장 큰 불확실성이다. 판단 로직을 만들기 전에 확인한다.
 
 ## Review Focus
 
@@ -55,7 +62,8 @@ app/src/main/AndroidManifest.xml
 app/src/main/java/app/phonelimit/
   core/Config.kt            상수 한곳
   core/UsageDay.kt          사용일 경계
-  core/UsageEvent.kt        사용 기록 이벤트 모델
+  core/UsageEvent.kt        사용 기록 이벤트 모델, EventSource 포트
+  core/SystemRoles.kt       전화, 홈, 시스템 패키지 집합
   core/AppClassifier.kt     무엇을 세고 무엇을 막는가(스펙 6.4 표)
   core/ExemptTimeline.kt    시각별 예외 앱 집합
   core/UsageReplayer.kt     이벤트 재생 → 사용 시간
@@ -63,8 +71,9 @@ app/src/main/java/app/phonelimit/
   core/ExemptRules.kt       예외추가변경 / 예외제거변경
   core/BlockRules.kt        차단 여부, 덮을지 여부, 사전 경고
   core/LimitEngine.kt       tick 한 번의 전체 판단 + 포트(EventSource, SettingsStore)
-  data/UsageEventSource.kt  UsageStatsManager → UsageEvent
+  data/UsageEventSource.kt  UsageStatsManager → UsageEvent (UsageEventMapping 포함)
   data/DataStoreSettings.kt SettingsStore 구현
+  data/PersistedJson.kt     저장값 ↔ JSON
   data/SystemRolesResolver.kt 전화/홈/설정/시스템 패키지 알아내기
   data/InstalledApps.kt     예외 앱 고르기용 앱 목록
   data/SettingsRepository.kt 화면이 쓰는 설정 변경 창구
@@ -101,13 +110,93 @@ docs/device-checklist.md    기기에서만 확인되는 항목과 결과 기록
 
 ---
 
-### Task 2: 상수, 사용일, 분류 (PR 2 시작)
+### Task 6A: 기기 확인 (PR 2)
+
+접근 방법 A가 본인의 삼성 폰에서 통하는지를, 판단 로직을 만들기 전에 확인한다.
 
 **Files:**
-- Create: `core/Config.kt`, `core/UsageDay.kt`, `core/UsageEvent.kt`, `core/AppClassifier.kt`, `core/ExemptTimeline.kt`
+- Create: `core/UsageEvent.kt`, `core/SystemRoles.kt`, `data/UsageEventSource.kt`, `data/SystemRolesResolver.kt`, `service/Permissions.kt`
+- Modify: `app/src/main/AndroidManifest.xml`, `ui/MainActivity.kt`(임시 디버그 화면), `docs/device-checklist.md`
+- Test: `app/src/test/java/app/phonelimit/data/UsageEventMappingTest.kt`
+
+**Interfaces:**
+- Produces:
+
+```kotlin
+// core/UsageEvent.kt
+sealed interface UsageEvent { val time: Instant }
+data class AppResumed(override val time: Instant, val pkg: String) : UsageEvent
+data class AppPaused(override val time: Instant, val pkg: String) : UsageEvent
+data class ScreenOn(override val time: Instant) : UsageEvent
+data class ScreenOff(override val time: Instant) : UsageEvent
+data class KeyguardShown(override val time: Instant) : UsageEvent
+data class KeyguardHidden(override val time: Instant) : UsageEvent
+data class DeviceShutdown(override val time: Instant) : UsageEvent
+interface EventSource { fun events(from: Instant, to: Instant): List<UsageEvent>? }   // null = 권한이 없어 읽지 못함
+
+// core/SystemRoles.kt
+data class SystemRoles(val alwaysExempt: Set<String>, val home: Set<String>, val uncounted: Set<String>)
+
+// data, service
+object UsageEventMapping { fun map(type: Int, timeMs: Long, pkg: String?): UsageEvent? }
+class UsageEventSource(context: Context) : EventSource {
+    fun approxDailyAverage(days: Int): Duration?     // 스펙 6.3의 근사값. 권한이 없으면 null
+}
+class SystemRolesResolver(context: Context) { fun resolve(): SystemRoles }
+object Permissions {
+    fun hasUsageAccess(c: Context): Boolean
+    fun canOverlay(c: Context): Boolean
+    fun canNotify(c: Context): Boolean
+    fun ignoresBatteryOptimizations(c: Context): Boolean
+    fun usageAccessIntent(c: Context): Intent; fun overlayIntent(c: Context): Intent; fun batteryIntent(c: Context): Intent
+}
+```
+
+정해 둔 것:
+- 이벤트 대응(`UsageEventMapping.map`): `ACTIVITY_RESUMED`(1)→`AppResumed`, `ACTIVITY_PAUSED`(2)→`AppPaused`, `SCREEN_INTERACTIVE`(15)→`ScreenOn`, `SCREEN_NON_INTERACTIVE`(16)→`ScreenOff`, `KEYGUARD_SHOWN`(17)→`KeyguardShown`, `KEYGUARD_HIDDEN`(18)→`KeyguardHidden`, `DEVICE_SHUTDOWN`(26)→`DeviceShutdown`. 나머지와, 앱 이벤트인데 `pkg`가 `null`인 것은 `null`이다.
+- `UsageEventSource.events`는 `hasUsageAccess`가 거짓이면 `null`을 돌려준다.
+- `approxDailyAverage`: `queryUsageStats(INTERVAL_DAILY, now - days일, now)`의 `totalTimeInForeground` 합을 `days`로 나눈다.
+- `SystemRolesResolver.resolve`:
+  - `alwaysExempt` = 기본 전화 앱(`TelecomManager.defaultDialerPackage`) + `android.telecom.InCallService`를 구현한 시스템 앱 + `Settings.ACTION_SETTINGS`를 처리하는 앱 + 긴급 통화 화면을 처리하는 앱(`com.android.emergency` 인텐트 대상이 있으면).
+  - `home` = `CATEGORY_HOME` 인텐트의 기본 대상.
+  - `uncounted` = 자기 패키지 + `com.android.systemui` + 패키지 설치/삭제(`ACTION_INSTALL_PACKAGE`, `ACTION_DELETE` 대상) + 권한 창(`PackageManager.permissionControllerPackageName`) + 알람 울림 화면을 가진 기본 시계 앱(`AlarmClock.ACTION_SHOW_ALARMS` 대상).
+- Manifest 권한: `PACKAGE_USAGE_STATS`, `SYSTEM_ALERT_WINDOW`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `QUERY_ALL_PACKAGES`.
+- 임시 디버그 화면: 권한 세 개의 상태와 열기 버튼, `역할 보기`(`resolve()` 결과), `최근 이벤트`(지난 10분의 `UsageEvent` 목록), `오버레이 시험`(5초 뒤 전체 화면 불투명 오버레이를 10초간 띄웠다가 걷는다. 시험용 코드는 `MainActivity.kt` 안에만 둔다).
+
+- [ ] **Step 1: 실패하는 테스트를 쓴다.**
+
+```kotlin
+// UsageEventMappingTest — t = 1_766_200_000_000L
+// map(1, t, "a") == AppResumed(Instant.ofEpochMilli(t), "a"); map(2, t, "a") == AppPaused(...)
+// map(15, t, null) == ScreenOn(...); map(16, t, null) == ScreenOff(...)
+// map(17, t, null) == KeyguardShown(...); map(18, t, null) == KeyguardHidden(...); map(26, t, null) == DeviceShutdown(...)
+// map(7, t, "a") == null (USER_INTERACTION); map(1, t, null) == null
+```
+
+- [ ] **Step 2:** 테스트 실행. Expected: 컴파일 실패.
+- [ ] **Step 3:** 파일들과 Manifest, 임시 디버그 화면을 구현한다.
+- [ ] **Step 4:** `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
+- [ ] **Step 5:** `./gradlew :app:installDebug` 뒤 본인 폰에서 확인하고 각 항목의 결과를 `docs/device-checklist.md`에 적는다.
+
+  1. 제한된 설정(스펙 9절): adb로 설치한 상태에서 사용 정보 접근과 다른 앱 위에 표시를 설정에서 켤 수 있다. 막혀 있으면 푸는 방법을 적는다(Task 8의 권한 안내에 쓴다).
+  2. 역할: `역할 보기`에서 전화 앱, 통화 중 화면, One UI 홈, 설정이 맞는 집합에 들어 있다. 빠진 역할이 있으면 알아내는 방법을 고친다(패키지 이름을 고정하지 않는다).
+  3. 이벤트: 앱 두 개를 오가고, 화면을 껐다 켜고, 잠금을 푼 뒤 `최근 이벤트`에 `AppResumed`/`AppPaused`, `ScreenOn`/`ScreenOff`, `KeyguardShown`/`KeyguardHidden`이 실제 순서대로 보인다. 오지 않는 종류가 있으면 적는다.
+  4. 오버레이: `오버레이 시험` 뒤 다른 앱으로 가면 그 위가 덮이고 터치가 아래 앱에 전달되지 않는다. 걷힌 뒤에는 정상으로 돌아온다.
+  5. 오버레이가 떠 있는 동안 다른 폰으로 전화를 걸어 수신 화면이 어떻게 보이는지 적는다(Task 7의 참고 자료다. 통과/실패 항목이 아니다).
+
+- [ ] **Step 6:** 1~4 중 고칠 수 없는 실패가 있으면 여기서 멈추고 본인에게 보고한다. 접근 방법을 다시 정해야 한다.
+- [ ] **Step 7:** 커밋 `feat: 사용 기록과 시스템 역할 어댑터, 기기 확인 화면 추가`. 확인 결과를 PR 본문에 요약해 PR을 열고 멈춘다.
+
+---
+
+### Task 2: 상수, 사용일, 분류 (PR 3 시작)
+
+**Files:**
+- Create: `core/Config.kt`, `core/UsageDay.kt`, `core/AppClassifier.kt`, `core/ExemptTimeline.kt`
 - Test: `core/UsageDayTest.kt`, `core/AppClassifierTest.kt`, `core/ExemptTimelineTest.kt`
 
 **Interfaces:**
+- Consumes: Task 6A의 `UsageEvent` 계열과 `SystemRoles`.
 - Produces:
 
 ```kotlin
@@ -129,16 +218,6 @@ data class UsageDay(val start: Instant, val end: Instant, val key: LocalDate) {
     companion object { fun at(now: Instant, zone: ZoneId): UsageDay }
 }
 
-sealed interface UsageEvent { val time: Instant }
-data class AppResumed(override val time: Instant, val pkg: String) : UsageEvent
-data class AppPaused(override val time: Instant, val pkg: String) : UsageEvent
-data class ScreenOn(override val time: Instant) : UsageEvent
-data class ScreenOff(override val time: Instant) : UsageEvent
-data class KeyguardShown(override val time: Instant) : UsageEvent
-data class KeyguardHidden(override val time: Instant) : UsageEvent
-data class DeviceShutdown(override val time: Instant) : UsageEvent
-
-data class SystemRoles(val alwaysExempt: Set<String>, val home: Set<String>, val uncounted: Set<String>)
 class AppClassifier(roles: SystemRoles) {
     fun counts(pkg: String, exempt: Set<String>): Boolean
     fun blocks(pkg: String, exempt: Set<String>): Boolean
@@ -193,13 +272,13 @@ class ExemptTimeline(val changes: List<ExemptChange>) {
 ```
 
 - [ ] **Step 2:** `./gradlew :app:testDebugUnitTest`. Expected: 컴파일 실패(미정의 기호).
-- [ ] **Step 3:** 다섯 파일을 위 시그니처대로 구현한다.
+- [ ] **Step 3:** 네 파일을 위 시그니처대로 구현한다.
 - [ ] **Step 4:** `./gradlew :app:testDebugUnitTest`. Expected: PASS.
 - [ ] **Step 5:** 커밋 `feat: 사용일, 앱 분류, 예외 앱 타임라인 추가`.
 
 ---
 
-### Task 3: 사용 시간 계산 (PR 2)
+### Task 3: 사용 시간 계산 (PR 3)
 
 **Files:**
 - Create: `core/UsageReplayer.kt`
@@ -254,7 +333,7 @@ class UsageReplayer(day: UsageDay, exempt: ExemptTimeline, classifier: AppClassi
 
 ---
 
-### Task 4: 설정 변경 규칙과 차단 규칙 (PR 2)
+### Task 4: 설정 변경 규칙과 차단 규칙 (PR 3 끝)
 
 **Files:**
 - Create: `core/LimitRules.kt`, `core/ExemptRules.kt`, `core/BlockRules.kt`
@@ -332,22 +411,21 @@ object BlockRules {
 - [ ] **Step 2:** 테스트 실행. Expected: 컴파일 실패.
 - [ ] **Step 3:** 세 파일을 구현한다.
 - [ ] **Step 4:** 테스트 실행. Expected: PASS.
-- [ ] **Step 5:** 커밋 `feat: 설정 변경 규칙과 차단 규칙 추가`.
+- [ ] **Step 5:** 커밋 `feat: 설정 변경 규칙과 차단 규칙 추가`. PR을 열고 멈춘다.
 
 ---
 
-### Task 5: 엔진 (PR 2 끝)
+### Task 5: 엔진 (PR 4)
 
 **Files:**
 - Create: `core/LimitEngine.kt`
 - Test: `core/LimitEngineTest.kt` (메모리 가짜 `FakeStore`, `FakeSource`를 테스트 파일 안에 둔다)
 
 **Interfaces:**
-- Consumes: Task 2~4 전부.
+- Consumes: Task 2~4 전부와 Task 6A의 `EventSource`.
 - Produces:
 
 ```kotlin
-interface EventSource { fun events(from: Instant, to: Instant): List<UsageEvent>? }   // null = 권한이 없어 읽지 못함
 data class DayRecord(val key: LocalDate, val usage: Duration)
 data class Persisted(
     val onboarded: Boolean = false,
@@ -409,42 +487,23 @@ class LimitEngine(store: SettingsStore, source: EventSource, roles: () -> System
 
 ---
 
-### Task 6: 안드로이드 어댑터 (PR 3 시작)
+### Task 6B: 저장소 어댑터 (PR 5 시작)
 
 **Files:**
-- Create: `data/UsageEventSource.kt`, `data/DataStoreSettings.kt`, `data/SystemRolesResolver.kt`, `service/Permissions.kt`
-- Modify: `app/src/main/AndroidManifest.xml`
+- Create: `data/DataStoreSettings.kt`, `data/PersistedJson.kt`
 - Test: `app/src/test/java/app/phonelimit/data/PersistedJsonTest.kt`
 
 **Interfaces:**
-- Consumes: `EventSource`, `SettingsStore`, `Persisted`, `SystemRoles`.
+- Consumes: Task 5의 `SettingsStore`, `Persisted`.
 - Produces:
 
 ```kotlin
-class UsageEventSource(context: Context) : EventSource {
-    fun approxDailyAverage(days: Int): Duration?     // 스펙 6.3의 근사값. 권한이 없으면 null
-}
 class DataStoreSettings(context: Context) : SettingsStore { val flow: Flow<Persisted> }
 object PersistedJson { fun encode(p: Persisted): String; fun decode(s: String?): Persisted }
-class SystemRolesResolver(context: Context) { fun resolve(): SystemRoles }
-object Permissions {
-    fun hasUsageAccess(c: Context): Boolean
-    fun canOverlay(c: Context): Boolean
-    fun canNotify(c: Context): Boolean
-    fun ignoresBatteryOptimizations(c: Context): Boolean
-    fun usageAccessIntent(c: Context): Intent; fun overlayIntent(c: Context): Intent; fun batteryIntent(c: Context): Intent
-}
 ```
 
 정해 둔 것:
-- 이벤트 대응: `ACTIVITY_RESUMED`→`AppResumed`, `ACTIVITY_PAUSED`→`AppPaused`, `SCREEN_INTERACTIVE`→`ScreenOn`, `SCREEN_NON_INTERACTIVE`→`ScreenOff`, `KEYGUARD_SHOWN`→`KeyguardShown`, `KEYGUARD_HIDDEN`→`KeyguardHidden`, `DEVICE_SHUTDOWN`→`DeviceShutdown`. 나머지는 버린다. `hasUsageAccess`가 거짓이면 `null`을 돌려준다.
-- `approxDailyAverage`: `queryUsageStats(INTERVAL_DAILY, now - days일, now)`의 `totalTimeInForeground` 합을 `days`로 나눈다.
 - `Persisted`는 JSON 문자열 하나로 DataStore의 키 하나에 저장한다. `decode(null)`과 해석할 수 없는 문자열은 `Persisted()`를 돌려준다.
-- `SystemRolesResolver.resolve`:
-  - `alwaysExempt` = 기본 전화 앱(`TelecomManager.defaultDialerPackage`) + `android.telecom.InCallService`를 구현한 시스템 앱 + `Settings.ACTION_SETTINGS`를 처리하는 앱 + 긴급 통화 화면을 처리하는 앱(`com.android.emergency` 인텐트 대상이 있으면).
-  - `home` = `CATEGORY_HOME` 인텐트의 기본 대상.
-  - `uncounted` = 자기 패키지 + `com.android.systemui` + 패키지 설치/삭제(`ACTION_INSTALL_PACKAGE`, `ACTION_DELETE` 대상) + 권한 창(`PackageManager.permissionControllerPackageName`) + 알람 울림 화면을 가진 기본 시계 앱(`AlarmClock.ACTION_SHOW_ALARMS` 대상).
-- Manifest 권한: `PACKAGE_USAGE_STATS`, `SYSTEM_ALERT_WINDOW`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `QUERY_ALL_PACKAGES`.
 
 - [ ] **Step 1: 실패하는 테스트를 쓴다.**
 
@@ -455,22 +514,20 @@ object Permissions {
 ```
 
 - [ ] **Step 2:** 테스트 실행. Expected: 컴파일 실패.
-- [ ] **Step 3:** 네 파일과 Manifest를 구현한다.
+- [ ] **Step 3:** 두 파일을 구현한다.
 - [ ] **Step 4:** `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
-- [ ] **Step 5:** 기기 확인. 임시 디버그 로그로 `SystemRolesResolver.resolve()` 결과를 출력하고 `adb logcat`으로 읽어, 삼성 폰에서 전화 앱, 통화 중 화면, One UI 홈, 설정이 각 집합에 들어 있는지 본다. 결과를 `docs/device-checklist.md`에 적고 임시 로그를 지운다. 빠진 역할이 있으면 알아내는 방법을 고친다(패키지 이름을 고정하지 않는다).
-- [ ] **Step 6:** 스펙 9절의 "제한된 설정" 확인. adb로 설치한 상태에서 사용 정보 접근과 다른 앱 위에 표시를 설정에서 켤 수 있는지 폰에서 확인하고 결과를 `docs/device-checklist.md`에 적는다. 막혀 있으면 푸는 방법 안내를 Task 8의 권한 단계에 넣도록 그 파일에 적는다.
-- [ ] **Step 7:** 커밋 `feat: 사용 기록, 저장소, 시스템 역할 어댑터 추가`.
+- [ ] **Step 5:** 커밋 `feat: 설정 저장소 어댑터 추가`.
 
 ---
 
-### Task 7: 서비스, 알림, 차단 화면 (PR 3 끝)
+### Task 7: 서비스, 알림, 차단 화면 (PR 5 끝)
 
 **Files:**
 - Create: `service/LimitService.kt`, `service/BlockOverlay.kt`, `service/Notifications.kt`, `service/BootReceiver.kt`
-- Modify: `docs/device-checklist.md`, `app/src/main/AndroidManifest.xml`, `ui/MainActivity.kt`(임시 디버그 화면: 권한 열기 버튼 세 개, "한도 1분으로 시작" 버튼, 현재 `EngineState` 표시)
+- Modify: `docs/device-checklist.md`, `app/src/main/AndroidManifest.xml`, `ui/MainActivity.kt`(Task 6A의 임시 디버그 화면에서 `오버레이 시험`을 빼고 "한도 1분으로 시작" 버튼과 현재 `EngineState` 표시를 더한다)
 
 **Interfaces:**
-- Consumes: `LimitEngine`, `EngineState`, Task 6의 전부.
+- Consumes: `LimitEngine`, `EngineState`, Task 6A와 6B의 전부.
 - Produces:
 
 ```kotlin
@@ -523,7 +580,7 @@ object Notifications {
 
 ---
 
-### Task 8: 첫 설정과 설정 화면 (PR 4 시작)
+### Task 8: 첫 설정과 설정 화면 (PR 6)
 
 **Files:**
 - Create: `data/InstalledApps.kt`, `data/SettingsRepository.kt`, `ui/AppViewModel.kt`, `ui/OnboardingScreen.kt`, `ui/SettingsScreen.kt`
@@ -552,7 +609,7 @@ fun suggestedLimit(average: Duration?): Duration
 정해 둔 것:
 - `completeOnboarding`은 `LimitState(limit, null)`과 `[ExemptChange(Instant.EPOCH, exempt)]`를 저장하고 `onboarded = true`로 만든다. 첫 설정의 값은 즉시 유효하다. 이미 `onboarded`이면 아무것도 하지 않는다.
 - `suggestedLimit`: 평균 × `SUGGESTION_RATIO`를 `LIMIT_STEP_MINUTES` 단위로 내림하고 `[MIN_LIMIT, MAX_LIMIT]`로 맞춘다. 평균이 `null`이면 3시간.
-- 첫 설정의 순서: ① 권한(사용 정보 접근, 다른 앱 위에 표시, 알림은 필수라서 모두 켜져야 다음으로 간다. 배터리 최적화 제외는 권하되 건너뛸 수 있다. Task 6, 7의 기기 확인에서 적어 둔 안내를 여기에 넣는다) → ② 예외 앱 고르기 → ③ 일일 한도 정하기 → 서비스 시작.
+- 첫 설정의 순서: ① 권한(사용 정보 접근, 다른 앱 위에 표시, 알림은 필수라서 모두 켜져야 다음으로 간다. 배터리 최적화 제외는 권하되 건너뛸 수 있다. Task 6A, 7의 기기 확인에서 적어 둔 안내를 여기에 넣는다) → ② 예외 앱 고르기 → ③ 일일 한도 정하기 → 서비스 시작.
 - ②의 안내 문구: `차단 중에는 여기서 고른 앱만 쓸 수 있습니다. 연장은 없고, 나중에 추가한 앱은 다음 날부터 적용됩니다. 메신저, 인증 앱, 지도, 은행 앱이 필요한지 확인하세요.` 전화와 설정은 `항상 예외`로 표시하고 끌 수 없다.
 - ③은 `지난 7일 하루 평균 약 H시간 M분`과 제안값을 보여주고 15분 단위로 조절한다.
 - 설정 화면: 일일 한도 조절(예약이 있으면 `내일 04:00부터 H시간 M분` 표시와 `예약 취소`), 예외 앱 목록(예약된 추가에는 `다음 사용일부터`와 `취소`), 앱 추가. 초기화 시각과 사전 경고 시점은 화면에 없다.
@@ -574,11 +631,12 @@ fun suggestedLimit(average: Duration?): Duration
 - [ ] **Step 2:** 테스트 실행. Expected: 컴파일 실패.
 - [ ] **Step 3:** 파일들을 구현한다.
 - [ ] **Step 4:** `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
-- [ ] **Step 5:** 커밋 `feat: 첫 설정과 설정 화면 추가`.
+- [ ] **Step 5:** `./gradlew :app:installDebug` 뒤 본인 폰에서 앱 데이터를 지우고 첫 설정을 끝까지 한 번 밟아 서비스가 시작되는지 본다. 결과를 `docs/device-checklist.md`에 적는다.
+- [ ] **Step 6:** 커밋 `feat: 첫 설정과 설정 화면 추가`. PR을 열고 멈춘다.
 
 ---
 
-### Task 9: 첫 화면과 마무리 (PR 4 끝)
+### Task 9: 첫 화면과 마무리 (PR 7)
 
 **Files:**
 - Create: `ui/HomeScreen.kt`
