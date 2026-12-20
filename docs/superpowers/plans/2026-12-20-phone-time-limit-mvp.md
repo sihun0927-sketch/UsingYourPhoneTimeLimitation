@@ -4,7 +4,7 @@
 
 **Goal:** 본인의 하루 폰 사용 시간이 일일 한도에 도달하면 사용일이 끝날 때까지 예외 앱과 홈 화면만 쓸 수 있게 차단하는 안드로이드 앱을 만든다.
 
-**Architecture:** 판단 로직 전부를 안드로이드 API에 의존하지 않는 순수 Kotlin `core` 패키지에 두고 단위 테스트한다. `core`의 `LimitEngine`이 "사용 기록 이벤트 → 사용 시간 → 차단 여부"를 한 번의 `tick`으로 계산하고, 포그라운드 서비스는 1초마다 `tick`을 불러 결과대로 알림과 오버레이를 그리는 얇은 껍데기다. 사용 시간은 앱이 직접 누적하지 않고 항상 시스템 사용 기록 이벤트를 재생해 구하므로, 강제 종료나 재부팅 뒤에도 같은 값이 나온다.
+**Architecture:** 판단 로직 전부를 안드로이드 API에 의존하지 않는 순수 Kotlin `core` 모듈에 두고 단위 테스트한다. `core`의 `LimitEngine`이 "사용 기록 이벤트 → 사용 시간 → 차단 여부"를 한 번의 `tick`으로 계산하고, 포그라운드 서비스는 1초마다 `tick`을 불러 결과대로 알림과 오버레이를 그리는 얇은 껍데기다. 사용 시간은 앱이 직접 누적하지 않고 항상 시스템 사용 기록 이벤트를 재생해 구하므로, 강제 종료나 재부팅 뒤에도 같은 값이 나온다.
 
 **Tech Stack:** Kotlin, Jetpack Compose(Material 3), `UsageStatsManager`, `WindowManager` 오버레이, 포그라운드 서비스(`specialUse`), DataStore Preferences + kotlinx.serialization, JUnit 4 + kotlinx-coroutines-test, Gradle Kotlin DSL.
 
@@ -13,15 +13,14 @@
 ## Global Constraints
 
 - minSdk 33. targetSdk와 compileSdk는 실행 시점의 최신 안정 버전. AGP, Kotlin, Compose BOM도 최신 안정 버전을 쓰고 `gradle/libs.versions.toml`에 기록한다.
-- 단일 모듈 `app`. 패키지 `app.phonelimit`. 앱 표시 이름 `폰 사용 한도`.
-- `AndroidManifest.xml`에 `INTERNET` 권한을 선언하지 않는다. 데이터는 폰 안에만 둔다.
-- 화면 문구는 한국어다. 문구는 `GLOSSARY.md`의 용어를 쓴다.
-- 숫자 상수는 `core/Config.kt` 한곳에만 둔다: 초기화 시각 4시, 사전 경고 30분과 5분, 첫 제안값 비율 0.8, 기록 기간 7 사용일.
-- `core` 패키지의 파일은 `android.*`를 import하지 않는다. 시간은 `java.time.Instant`, `Duration`, `ZoneId`, `LocalDate`를 쓴다.
+- Gradle 모듈은 둘이다. `core`는 안드로이드에 의존하지 않는 순수 Kotlin(JVM) 모듈이고, `app`은 `core`에 의존하는 안드로이드 모듈이다. 패키지는 `app.phonelimit`이고 `core` 모듈의 코드는 `app.phonelimit.core`에 둔다. 앱 표시 이름 `폰 사용 한도`.
+- `core`의 안드로이드 의존은 모듈 경계가 강제한다. `core` 모듈에는 안드로이드 SDK가 없어서 `android.*`를 쓰면 빌드가 실패한다. 시간은 `java.time.Instant`, `Duration`, `ZoneId`, `LocalDate`를 쓴다.
+- `core`는 안드로이드가 아닌 순수 Kotlin 라이브러리(kotlinx-coroutines, kotlinx-serialization)에는 의존할 수 있다. 저장값 타입(`Persisted`와 그 안의 타입)은 `core`에 두고 직렬화 표시도 `core`에서 한다. `data`에 저장용 타입을 따로 두지 않는다.
+- 인터넷 권한은 테스트가 강제한다. 어느 빌드 변형이든 병합된 매니페스트에 `INTERNET` 권한이 있으면 아래 단위 테스트 명령이 실패한다. 라이브러리가 끌고 들어온 권한도 잡도록 소스 매니페스트가 아니라 병합 결과를 검사한다. 데이터는 폰 안에만 둔다.
+- 코드 검토에서 판단할 규칙(숫자 상수의 위치, 패키지 이름을 코드에 고정하지 않기, 화면 문구의 언어와 용어)은 `CODING_STANDARDS.md`에 있다.
 - 차단 화면에는 연장, 해제, 비상용 조작이 없다. 앱은 자신의 삭제나 강제 종료를 막는 기능을 넣지 않는다.
-- 패키지 이름(전화, 홈, 설정 등)은 코드에 고정하지 않고 기기에서 실행 시점에 알아낸다.
 - 저장소 규칙은 `CLAUDE.md`를 따른다. 아래 "PR 묶음"마다 이슈 하나, 브랜치 하나, PR 하나를 만들고, PR을 연 뒤 본인의 병합을 기다린다. 커밋 메시지는 `<type>: <한국어 요약>`.
-- 단위 테스트 명령: `./gradlew :app:testDebugUnitTest`. 빌드 명령: `./gradlew :app:assembleDebug`. 기기 설치: `./gradlew :app:installDebug`.
+- 단위 테스트 명령: `./gradlew :core:test :app:testDebugUnitTest`. 빌드 명령: `./gradlew :app:assembleDebug`. 기기 설치: `./gradlew :app:installDebug`.
 
 ## PR 묶음
 
@@ -57,20 +56,25 @@ PR 2를 앞에 둔 이유: "이 폰에서 사용 기록을 읽고 다른 앱을 
 
 ```
 settings.gradle.kts, build.gradle.kts, gradle/libs.versions.toml, gradlew(.bat), .gitignore
-app/build.gradle.kts
+
+core/build.gradle.kts       순수 Kotlin(JVM) 모듈. 안드로이드 플러그인도 안드로이드 의존도 없다
+core/src/main/kotlin/app/phonelimit/core/
+  Config.kt            상수 한곳
+  UsageDay.kt          사용일 경계
+  UsageEvent.kt        사용 기록 이벤트 모델, EventSource 포트
+  SystemRoles.kt       전화, 홈, 시스템 패키지 집합
+  AppClassifier.kt     무엇을 세고 무엇을 막는가(스펙 6.4 표)
+  ExemptTimeline.kt    시각별 예외 앱 집합
+  UsageReplayer.kt     이벤트 재생 → 사용 시간
+  LimitRules.kt        한도증가변경 / 한도감소변경
+  ExemptRules.kt       예외추가변경 / 예외제거변경
+  BlockRules.kt        차단 여부, 덮을지 여부, 사전 경고
+  LimitEngine.kt       tick 한 번의 전체 판단 + 포트(EventSource, SettingsStore)
+core/src/test/kotlin/app/phonelimit/core/   core 단위 테스트(파일별 *Test.kt)
+
+app/build.gradle.kts        안드로이드 모듈. core 모듈에 의존한다
 app/src/main/AndroidManifest.xml
 app/src/main/java/app/phonelimit/
-  core/Config.kt            상수 한곳
-  core/UsageDay.kt          사용일 경계
-  core/UsageEvent.kt        사용 기록 이벤트 모델, EventSource 포트
-  core/SystemRoles.kt       전화, 홈, 시스템 패키지 집합
-  core/AppClassifier.kt     무엇을 세고 무엇을 막는가(스펙 6.4 표)
-  core/ExemptTimeline.kt    시각별 예외 앱 집합
-  core/UsageReplayer.kt     이벤트 재생 → 사용 시간
-  core/LimitRules.kt        한도증가변경 / 한도감소변경
-  core/ExemptRules.kt       예외추가변경 / 예외제거변경
-  core/BlockRules.kt        차단 여부, 덮을지 여부, 사전 경고
-  core/LimitEngine.kt       tick 한 번의 전체 판단 + 포트(EventSource, SettingsStore)
   data/UsageEventSource.kt  UsageStatsManager → UsageEvent (UsageEventMapping 포함)
   data/DataStoreSettings.kt SettingsStore 구현
   data/PersistedJson.kt     저장값 ↔ JSON
@@ -84,29 +88,37 @@ app/src/main/java/app/phonelimit/
   service/Permissions.kt    권한 상태 확인과 설정 화면 인텐트
   ui/MainActivity.kt, ui/AppViewModel.kt
   ui/OnboardingScreen.kt, ui/HomeScreen.kt, ui/SettingsScreen.kt
-app/src/test/java/app/phonelimit/core/   core 단위 테스트(파일별 *Test.kt)
+app/src/test/java/app/phonelimit/data/   app 단위 테스트
+병합된 매니페스트 검사          위치와 방식은 Task 1에서 정한다
+
 docs/device-checklist.md    기기에서만 확인되는 항목과 결과 기록
 ```
+
+아래 Task 절의 줄인 경로는 이렇게 읽는다. `core/X.kt`는 `core` 모듈의 소스(`core/src/main/kotlin/app/phonelimit/core/X.kt`)이고, `core/XTest.kt`는 `core` 모듈의 테스트(`core/src/test/kotlin/app/phonelimit/core/XTest.kt`)다. `data/`, `service/`, `ui/`로 시작하는 경로는 `app` 모듈의 `app/src/main/java/app/phonelimit/` 아래다.
 
 ---
 
 ### Task 1: 빌드 환경과 빈 앱 (PR 1)
 
 **Files:**
-- Create: `settings.gradle.kts`, `build.gradle.kts`, `gradle/libs.versions.toml`, `gradlew`, `gradlew.bat`, `gradle/wrapper/*`, `.gitignore`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/app/phonelimit/ui/MainActivity.kt`, `app/src/main/res/values/strings.xml`, `docs/device-checklist.md`
+- Create: `settings.gradle.kts`, `build.gradle.kts`, `gradle/libs.versions.toml`, `gradlew`, `gradlew.bat`, `gradle/wrapper/*`, `.gitignore`, `core/build.gradle.kts`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/app/phonelimit/ui/MainActivity.kt`, `app/src/main/res/values/strings.xml`, `docs/device-checklist.md`, 병합된 매니페스트 검사(Gradle 검사 작업이든 단위 테스트든 구현자가 고른다)
 - Modify: `CLAUDE.md` (빌드, 테스트, 설치 명령 세 줄을 "저장소 규칙" 아래 `### 명령`으로 추가)
 
 **Interfaces:**
-- Produces: 위 Global Constraints의 Gradle 명령 세 개가 동작하는 프로젝트. `MainActivity`는 Compose로 앱 이름만 표시한다.
+- Produces: 위 Global Constraints의 Gradle 명령 세 개가 동작하는 두 모듈(`core`, `app`) 프로젝트와, Global Constraints의 두 장치(모듈 경계, 병합된 매니페스트 검사). `MainActivity`는 Compose로 앱 이름만 표시한다.
 
 - [ ] **Step 1:** 이슈를 만들고(`gh issue create`, 제목 `안드로이드 빌드 환경과 빈 앱`) 그 번호로 브랜치를 만든다.
 - [ ] **Step 2:** JDK를 설치한다: `winget install EclipseAdoptium.Temurin.21.JDK`. 선택한 AGP가 다른 JDK를 요구하면 그 버전을 따른다. 확인: `java -version`이 버전을 출력한다.
 - [ ] **Step 3:** Android SDK 명령줄 도구를 `%LOCALAPPDATA%\Android\Sdk\cmdline-tools\latest`에 풀고, 사용자 환경 변수 `ANDROID_HOME`을 `%LOCALAPPDATA%\Android\Sdk`로 설정한다. `sdkmanager`로 `platform-tools`, 최신 안정 `platforms;android-<N>`, 대응하는 `build-tools`를 설치하고 라이선스를 수락한다. 확인: `adb version`이 출력된다.
-- [ ] **Step 4:** 프로젝트를 만든다. Gradle 배포판을 한 번 내려받아 `gradle wrapper`로 래퍼를 생성하고, 이후에는 `./gradlew`만 쓴다. `app/build.gradle.kts`에 `namespace = "app.phonelimit"`, `minSdk = 33`, Compose, JUnit 4, kotlinx-coroutines-test, DataStore Preferences, kotlinx-serialization-json을 넣는다.
-- [ ] **Step 5:** `.gitignore`에 `local.properties`, `*.jks`, `*.keystore`, `build/`, `.gradle/`, `.idea/`, `*.apk`를 넣는다.
-- [ ] **Step 6:** `./gradlew :app:assembleDebug`와 `./gradlew :app:testDebugUnitTest`를 실행한다. Expected: 둘 다 `BUILD SUCCESSFUL`.
-- [ ] **Step 7:** 본인에게 폰의 USB 디버깅을 켜고 연결해 달라고 요청한 뒤 `adb devices`로 기기를 확인하고 `./gradlew :app:installDebug`를 실행한다. Expected: 폰에서 `폰 사용 한도` 앱이 열린다. `adb shell getprop ro.build.version.release`와 `ro.product.model`의 출력을 `docs/device-checklist.md` 첫머리에 기록한다.
-- [ ] **Step 8:** 커밋(`chore: 안드로이드 프로젝트와 빌드 환경 추가`)하고 PR을 연 뒤 멈춘다.
+- [ ] **Step 4:** 프로젝트를 만든다. Gradle 배포판을 한 번 내려받아 `gradle wrapper`로 래퍼를 생성하고, 이후에는 `./gradlew`만 쓴다. `settings.gradle.kts`에 `core`와 `app` 두 모듈을 넣는다. `core/build.gradle.kts`는 Kotlin JVM 플러그인만 쓰는 모듈이고 kotlinx-coroutines, kotlinx-serialization, JUnit 4, kotlinx-coroutines-test를 넣는다. `app/build.gradle.kts`에 `core` 모듈 의존, `namespace = "app.phonelimit"`, `minSdk = 33`, Compose, JUnit 4, kotlinx-coroutines-test, DataStore Preferences, kotlinx-serialization-json을 넣는다.
+- [ ] **Step 5:** 병합된 매니페스트 검사를 만든다. 어느 빌드 변형이든 병합된 매니페스트에 `INTERNET` 권한이 있으면 단위 테스트 명령이 실패해야 한다.
+- [ ] **Step 6:** `.gitignore`에 `local.properties`, `*.jks`, `*.keystore`, `build/`, `.gradle/`, `.idea/`, `*.apk`를 넣는다.
+- [ ] **Step 7:** `./gradlew :app:assembleDebug`와 `./gradlew :core:test :app:testDebugUnitTest`를 실행한다. Expected: 둘 다 `BUILD SUCCESSFUL`.
+- [ ] **Step 8:** 두 장치가 실제로 막는지 한 번씩 확인하고, 확인에 쓴 변경은 되돌린다. 본 출력을 PR 본문에 적는다.
+  1. `core` 모듈에 `android.content.Context`를 import하는 임시 파일을 두고 빌드한다. Expected: 컴파일 실패.
+  2. `app/src/main/AndroidManifest.xml`에 `INTERNET` 권한을 임시로 넣고 단위 테스트 명령을 실행한다. Expected: 검사 실패.
+- [ ] **Step 9:** 본인에게 폰의 USB 디버깅을 켜고 연결해 달라고 요청한 뒤 `adb devices`로 기기를 확인하고 `./gradlew :app:installDebug`를 실행한다. Expected: 폰에서 `폰 사용 한도` 앱이 열린다. `adb shell getprop ro.build.version.release`와 `ro.product.model`의 출력을 `docs/device-checklist.md` 첫머리에 기록한다.
+- [ ] **Step 10:** 커밋(`chore: 안드로이드 프로젝트와 빌드 환경 추가`)하고 PR을 연 뒤 멈춘다.
 
 ---
 
@@ -175,7 +187,7 @@ object Permissions {
 
 - [ ] **Step 2:** 테스트 실행. Expected: 컴파일 실패.
 - [ ] **Step 3:** 파일들과 Manifest, 임시 디버그 화면을 구현한다.
-- [ ] **Step 4:** `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
+- [ ] **Step 4:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
 - [ ] **Step 5:** `./gradlew :app:installDebug` 뒤 본인 폰에서 확인하고 각 항목의 결과를 `docs/device-checklist.md`에 적는다.
 
   1. 제한된 설정(스펙 9절): adb로 설치한 상태에서 사용 정보 접근과 다른 앱 위에 표시를 설정에서 켤 수 있다. 막혀 있으면 푸는 방법을 적는다(Task 8의 권한 안내에 쓴다).
@@ -271,9 +283,9 @@ class ExemptTimeline(val changes: List<ExemptChange>) {
 // changeTimesIn(11:00, 13:00) == [12:00]; changeTimesIn(12:00, 13:00) == [] (시작 시각은 제외, 끝 시각은 포함)
 ```
 
-- [ ] **Step 2:** `./gradlew :app:testDebugUnitTest`. Expected: 컴파일 실패(미정의 기호).
+- [ ] **Step 2:** `./gradlew :core:test`. Expected: 컴파일 실패(미정의 기호).
 - [ ] **Step 3:** 네 파일을 위 시그니처대로 구현한다.
-- [ ] **Step 4:** `./gradlew :app:testDebugUnitTest`. Expected: PASS.
+- [ ] **Step 4:** `./gradlew :core:test`. Expected: PASS.
 - [ ] **Step 5:** 커밋 `feat: 사용일, 앱 분류, 예외 앱 타임라인 추가`.
 
 ---
@@ -482,7 +494,7 @@ class LimitEngine(store: SettingsStore, source: EventSource, roles: () -> System
 
 - [ ] **Step 2:** 테스트 실행. Expected: 컴파일 실패.
 - [ ] **Step 3:** `LimitEngine`을 구현한다.
-- [ ] **Step 4:** `./gradlew :app:testDebugUnitTest`. Expected: 전체 PASS.
+- [ ] **Step 4:** `./gradlew :core:test :app:testDebugUnitTest`. Expected: 전체 PASS.
 - [ ] **Step 5:** 커밋 `feat: 한 번의 tick으로 차단을 판단하는 엔진 추가`. PR을 열고 멈춘다.
 
 ---
@@ -491,6 +503,7 @@ class LimitEngine(store: SettingsStore, source: EventSource, roles: () -> System
 
 **Files:**
 - Create: `data/DataStoreSettings.kt`, `data/PersistedJson.kt`
+- Modify: `Persisted`와 그 안의 타입(`LimitState`, `PendingLimit`, `ExemptChange`, `DayRecord`)이 있는 `core` 파일(직렬화 표시 추가)
 - Test: `app/src/test/java/app/phonelimit/data/PersistedJsonTest.kt`
 
 **Interfaces:**
@@ -504,6 +517,7 @@ object PersistedJson { fun encode(p: Persisted): String; fun decode(s: String?):
 
 정해 둔 것:
 - `Persisted`는 JSON 문자열 하나로 DataStore의 키 하나에 저장한다. `decode(null)`과 해석할 수 없는 문자열은 `Persisted()`를 돌려준다.
+- 직렬화 표시는 `core`의 타입에 직접 붙인다(Global Constraints). 필드와 시그니처는 바꾸지 않는다. `java.time` 타입을 JSON으로 옮기는 방법은 구현자가 정하되 `core`가 안드로이드에 의존하지 않게 한다.
 
 - [ ] **Step 1: 실패하는 테스트를 쓴다.**
 
@@ -515,7 +529,7 @@ object PersistedJson { fun encode(p: Persisted): String; fun decode(s: String?):
 
 - [ ] **Step 2:** 테스트 실행. Expected: 컴파일 실패.
 - [ ] **Step 3:** 두 파일을 구현한다.
-- [ ] **Step 4:** `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
+- [ ] **Step 4:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
 - [ ] **Step 5:** 커밋 `feat: 설정 저장소 어댑터 추가`.
 
 ---
@@ -558,7 +572,7 @@ object Notifications {
 - `BootReceiver`는 `BOOT_COMPLETED`에서 저장값의 `onboarded`가 참이면 `LimitService.start`를 부른다.
 
 - [ ] **Step 1:** 네 파일, Manifest, 임시 디버그 화면을 구현한다.
-- [ ] **Step 2:** `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
+- [ ] **Step 2:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
 - [ ] **Step 3:** `./gradlew :app:installDebug` 뒤 본인 폰에서 아래 목록을 하나씩 확인하고, 각 항목의 결과(통과/실패와 본 것)를 `docs/device-checklist.md`에 적는다. 실패한 항목은 고친 뒤 다시 확인한다.
 
   1. 권한 세 개를 켜고 한도 1분으로 시작하면 상시 알림에 남은 시간이 보인다.
@@ -630,7 +644,7 @@ fun suggestedLimit(average: Duration?): Duration
 
 - [ ] **Step 2:** 테스트 실행. Expected: 컴파일 실패.
 - [ ] **Step 3:** 파일들을 구현한다.
-- [ ] **Step 4:** `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
+- [ ] **Step 4:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
 - [ ] **Step 5:** `./gradlew :app:installDebug` 뒤 본인 폰에서 앱 데이터를 지우고 첫 설정을 끝까지 한 번 밟아 서비스가 시작되는지 본다. 결과를 `docs/device-checklist.md`에 적는다.
 - [ ] **Step 6:** 커밋 `feat: 첫 설정과 설정 화면 추가`. PR을 열고 멈춘다.
 
@@ -652,7 +666,7 @@ fun suggestedLimit(average: Duration?): Duration
 - `README.md`에 설치 명령, 필요한 권한, "급할 때는 앱을 강제 종료하거나 삭제한다"를 적는다.
 
 - [ ] **Step 1:** 구현한다.
-- [ ] **Step 2:** `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
+- [ ] **Step 2:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
 - [ ] **Step 3:** 앱 데이터를 지우고(`adb shell pm clear app.phonelimit`) 새로 설치한 것처럼 본인 폰에서 확인해 `docs/device-checklist.md`에 결과를 적는다.
 
   1. 첫 설정에서 권한 세 개를 켜기 전에는 다음으로 넘어갈 수 없다.

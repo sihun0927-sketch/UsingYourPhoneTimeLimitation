@@ -24,6 +24,10 @@
 - 메시지 형식은 `<type>: <한국어 요약>`이다(예: `feat: 차단 화면 오버레이 추가`).
 - 서명 키(`*.jks`, `*.keystore`), `local.properties`, 빌드 산출물은 `.gitignore`에 둔다.
 
+### 코드 검토
+
+- 코드를 검토할 때 `CODING_STANDARDS.md`를 읽는다.
+
 ## Agent skills
 
 ### Issue tracker
