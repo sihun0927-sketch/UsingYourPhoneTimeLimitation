@@ -34,13 +34,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.phonelimit.core.Config
 import app.phonelimit.core.DayRecord
-import app.phonelimit.core.EngineState
 import app.phonelimit.core.PermissionProblem
-import app.phonelimit.core.ceilToMinutes
+import app.phonelimit.core.UsageDayStatus
 import app.phonelimit.data.Permissions
 import app.phonelimit.service.LimitService
+import app.phonelimit.text.CHECKING_TEXT
+import app.phonelimit.text.UNKNOWN_TEXT
+import app.phonelimit.text.blockedText
+import app.phonelimit.text.formatDuration
 import java.time.Duration
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** 막대 하나로 보여 줄 지난 사용일. 기록이 없거나 0분이면 [usage]가 `null`이고 빈 칸으로 보인다. */
@@ -72,7 +76,7 @@ fun HomeScreen(state: AppState.Settings, permissions: PermissionStatus, openSett
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         permissions.problem?.let { PermissionBanner(it) }
-        TodaySection(engine)
+        TodaySection(UsageDayStatus.of(engine))
         HistorySection(state.pastDays, state.current.limit)
         OutlinedButton(onClick = openSettings, modifier = Modifier.fillMaxWidth()) { Text("설정") }
     }
@@ -98,30 +102,38 @@ private fun permissionIntent(context: Context, problem: PermissionProblem): Inte
     PermissionProblem.NOTIFICATIONS -> notificationSettingsIntent(context)
 }
 
+/** 이번 사용일을 보여 주는 첫 화면의 줄 하나. */
+internal data class TodayLine(val text: String, val style: Style) {
+    enum class Style { LARGE, MEDIUM, ALERT }
+}
+
+/** 이번 사용일의 줄. 위에서부터. 차단이 풀리는 시각은 [zone]의 현지 시각으로 적는다. */
+internal fun todayLines(status: UsageDayStatus, zone: ZoneId): List<TodayLine> = when (status) {
+    UsageDayStatus.Checking -> listOf(TodayLine(CHECKING_TEXT, TodayLine.Style.MEDIUM))
+    UsageDayStatus.Unknown -> listOf(TodayLine(UNKNOWN_TEXT, TodayLine.Style.LARGE))
+    is UsageDayStatus.Counting -> timeLines(status.usage, status.remaining)
+    is UsageDayStatus.Blocked ->
+        timeLines(status.usage, Duration.ZERO) + TodayLine(blockedText(status.until, zone), TodayLine.Style.ALERT)
+}
+
+private fun timeLines(usage: Duration, remaining: Duration) = listOf(
+    TodayLine("사용 시간 ${formatDuration(usage)}", TodayLine.Style.LARGE),
+    TodayLine("남은 시간 ${formatDuration(remaining)}", TodayLine.Style.LARGE),
+)
+
 @Composable
-private fun TodaySection(engine: EngineState?) {
-    if (engine == null) {
-        Text("사용 시간을 확인하고 있습니다", style = MaterialTheme.typography.titleLarge)
-        return
-    }
-    val usage = engine.usage
-    val remaining = engine.remaining
+private fun TodaySection(status: UsageDayStatus) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (usage == null || remaining == null) {
-            Text("사용 시간을 알 수 없습니다", style = MaterialTheme.typography.headlineLarge)
-        } else {
-            Text("사용 시간 ${formatDuration(usage)}", style = MaterialTheme.typography.headlineLarge)
-            Text(
-                "남은 시간 ${formatDuration(remaining.ceilToMinutes())}",
-                style = MaterialTheme.typography.headlineLarge,
-            )
-        }
-        if (engine.blocked) {
-            Text(
-                "차단 중 · ${formatTime(engine.day.end)}에 풀립니다",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.titleLarge,
-            )
+        todayLines(status, ZoneId.systemDefault()).forEach { line ->
+            when (line.style) {
+                TodayLine.Style.LARGE -> Text(line.text, style = MaterialTheme.typography.headlineLarge)
+                TodayLine.Style.MEDIUM -> Text(line.text, style = MaterialTheme.typography.titleLarge)
+                TodayLine.Style.ALERT -> Text(
+                    line.text,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
         }
     }
 }

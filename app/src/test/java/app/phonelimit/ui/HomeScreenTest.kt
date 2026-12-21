@@ -1,8 +1,11 @@
 package app.phonelimit.ui
 
 import app.phonelimit.core.DayRecord
+import app.phonelimit.core.UsageDayStatus
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -11,6 +14,49 @@ class HomeScreenTest {
     private fun day(date: Int) = LocalDate.of(2026, 12, date)
 
     private fun minutes(n: Long) = Duration.ofMinutes(n)
+
+    private fun lines(status: UsageDayStatus, zone: String = "Asia/Seoul") = todayLines(status, ZoneId.of(zone))
+
+    @Test
+    fun `판단하기 전이면 확인하고 있다는 줄만 보여 준다`() {
+        assertEquals(
+            listOf(TodayLine("사용 시간을 확인하고 있습니다", TodayLine.Style.MEDIUM)),
+            lines(UsageDayStatus.Checking),
+        )
+    }
+
+    @Test
+    fun `사용 시간을 모르면 알 수 없다는 줄만 보여 준다`() {
+        assertEquals(
+            listOf(TodayLine("사용 시간을 알 수 없습니다", TodayLine.Style.LARGE)),
+            lines(UsageDayStatus.Unknown),
+        )
+    }
+
+    @Test
+    fun `차단 전이면 사용 시간과 남은 시간을 보여 준다`() {
+        assertEquals(
+            listOf(
+                TodayLine("사용 시간 1시간 5분", TodayLine.Style.LARGE),
+                TodayLine("남은 시간 1시간 55분", TodayLine.Style.LARGE),
+            ),
+            lines(UsageDayStatus.Counting(usage = minutes(65), remaining = minutes(115))),
+        )
+    }
+
+    @Test
+    fun `차단 중이면 남은 시간 0분과 풀리는 시각을 정한 시간대로 보여 준다`() {
+        val blocked = UsageDayStatus.Blocked(usage = minutes(200), until = Instant.parse("2026-12-20T19:00:00Z"))
+        assertEquals(
+            listOf(
+                TodayLine("사용 시간 3시간 20분", TodayLine.Style.LARGE),
+                TodayLine("남은 시간 0시간 0분", TodayLine.Style.LARGE),
+                TodayLine("차단 중 · 04:00에 풀립니다", TodayLine.Style.ALERT),
+            ),
+            lines(blocked),
+        )
+        assertEquals("차단 중 · 14:00에 풀립니다", lines(blocked, zone = "America/New_York").last().text)
+    }
 
     @Test
     fun `지난 7 사용일을 오래된 것부터 보여 주고 기록이 없거나 0분인 날은 비운다`() {

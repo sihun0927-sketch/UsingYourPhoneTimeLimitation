@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.phonelimit.core.Config
 import app.phonelimit.data.Permissions
+import app.phonelimit.text.formatDuration
 
 /** 첫 설정. 권한 켜기, 예외 앱 고르기, 일일 한도 정하기를 차례로 거친다. */
 @Composable

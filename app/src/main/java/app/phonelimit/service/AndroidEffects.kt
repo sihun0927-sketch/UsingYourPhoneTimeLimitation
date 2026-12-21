@@ -4,6 +4,7 @@ import android.content.Context
 import app.phonelimit.core.Effects
 import app.phonelimit.core.EngineState
 import app.phonelimit.core.PermissionProblem
+import app.phonelimit.core.UsageDayStatus
 import app.phonelimit.data.Permissions
 import java.time.Duration
 import java.time.Instant
@@ -17,9 +18,10 @@ class AndroidEffects(private val context: Context) : Effects {
     private var ongoingText: String? = null
 
     override fun updateOngoing(state: EngineState?) {
-        val text = Notifications.ongoingText(state, ZoneId.systemDefault())
+        val status = UsageDayStatus.of(state)
+        val text = Notifications.ongoingText(status, ZoneId.systemDefault())
         if (text == ongoingText) return
-        Notifications.updateOngoing(context, state)
+        Notifications.updateOngoing(context, status)
         ongoingText = text
     }
 

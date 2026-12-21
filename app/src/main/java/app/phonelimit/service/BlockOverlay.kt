@@ -10,9 +10,9 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.phonelimit.text.formatTime
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /** 차단 화면. 아래 앱을 종료하지 않고 덮기만 한다. 메인 스레드에서만 부른다. */
 class BlockOverlay(context: Context) {
@@ -40,8 +40,7 @@ class BlockOverlay(context: Context) {
         gravity = Gravity.CENTER
         setBackgroundColor(Color.BLACK)
         addView(textView("오늘의 사용 시간을 모두 썼습니다", 24f))
-        val time = TIME_FORMAT.format(resetAt.atZone(ZoneId.systemDefault()))
-        addView(textView("${time}에 다시 쓸 수 있습니다", 18f))
+        addView(textView("${formatTime(resetAt, ZoneId.systemDefault())}에 다시 쓸 수 있습니다", 18f))
         addView(
             Button(context).apply {
                 text = "홈으로"
@@ -78,9 +77,5 @@ class BlockOverlay(context: Context) {
     ).apply {
         fitInsetsTypes = 0
         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-    }
-
-    private companion object {
-        val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     }
 }

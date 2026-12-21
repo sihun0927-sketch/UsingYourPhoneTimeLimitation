@@ -11,6 +11,7 @@ import app.phonelimit.core.EngineState
 import app.phonelimit.core.LimitEngine
 import app.phonelimit.core.LimitLoop
 import app.phonelimit.core.SystemRoles
+import app.phonelimit.core.UsageDayStatus
 import app.phonelimit.data.DataStoreSettings
 import app.phonelimit.data.SystemRolesResolver
 import app.phonelimit.data.UsageEventSource
@@ -63,7 +64,7 @@ class LimitService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(Notifications.ONGOING_ID, Notifications.ongoing(this, state.value))
+        startForeground(Notifications.ONGOING_ID, Notifications.ongoing(this, UsageDayStatus.of(state.value)))
         return START_STICKY
     }
 
