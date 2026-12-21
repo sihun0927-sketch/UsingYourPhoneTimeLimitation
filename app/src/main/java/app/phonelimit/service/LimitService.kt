@@ -7,43 +7,32 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.IBinder
 import android.os.PowerManager
-import app.phonelimit.core.Config
 import app.phonelimit.core.EngineState
 import app.phonelimit.core.LimitEngine
+import app.phonelimit.core.LimitLoop
 import app.phonelimit.core.SystemRoles
 import app.phonelimit.data.DataStoreSettings
 import app.phonelimit.data.SystemRolesResolver
 import app.phonelimit.data.UsageEventSource
-import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-/** 화면이 켜져 있는 동안 [LimitEngine]의 판단을 되풀이하고, 그 결과대로 알림과 차단 화면을 그린다. */
+/** [LimitLoop]를 앱이 닫혀 있어도 돌게 하고, 화면이 켜졌는지와 시스템 역할을 알려 준다. */
 class LimitService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val screenOn = MutableStateFlow(false)
     private val resolver by lazy { SystemRolesResolver(this) }
-    private val overlay by lazy { BlockOverlay(this) }
+    private val effects by lazy { AndroidEffects(this) }
 
     @Volatile
     private lateinit var roles: SystemRoles
-
-    private var ongoingText: String? = null
-
-    /** 권한이 모자란 상태인지. 아직 확인하지 않았으면 `null`이다. */
-    private var permissionMissing: Boolean? = null
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -67,10 +56,10 @@ class LimitService : Service() {
         screenOn.value = getSystemService(PowerManager::class.java).isInteractive
 
         val engine = LimitEngine(DataStoreSettings(this), UsageEventSource(this), { roles }, ZoneId::systemDefault)
-        scope.launch {
-            // 화면 상태가 바뀌면 앞의 반복이 끝난 뒤에 다음 것을 시작하므로 tick이 겹치지 않는다.
-            screenOn.collectLatest { on -> if (on) poll(engine) else overlay.hide() }
-        }
+        // 사용 기록을 읽는 일이 오래 걸릴 수 있어 판단은 메인 스레드에서 하지 않는다.
+        val loop = LimitLoop(scope, Dispatchers.Default, effects, state.value, engine::tick)
+        scope.launch { loop.state.collect { mutableState.value = it } }
+        loop.start(screenOn)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -82,7 +71,7 @@ class LimitService : Service() {
         unregisterReceiver(screenReceiver)
         unregisterReceiver(packageReceiver)
         scope.cancel()
-        overlay.hide()
+        effects.hideOverlay()
         super.onDestroy()
     }
 
@@ -102,44 +91,6 @@ class LimitService : Service() {
             addDataScheme("package")
         }
         registerReceiver(packageReceiver, packages, RECEIVER_NOT_EXPORTED)
-    }
-
-    private suspend fun poll(engine: LimitEngine) {
-        while (true) {
-            // tick은 낸 사전 경고를 저장하고 끝난다. 그 사이 화면이 꺼져도 결과를 버리지 않고 알림까지 마친다.
-            withContext(NonCancellable) {
-                // 사용 기록을 읽는 일이 오래 걸릴 수 있어 메인 스레드에서 하지 않는다.
-                val result = withContext(Dispatchers.Default) { engine.tick(Instant.now()) }
-                // 서비스가 끝난 뒤에 차단 화면이나 알림을 다시 띄우지 않는다.
-                if (scope.isActive) render(result)
-            }
-            delay(Config.POLL_INTERVAL_MS)
-        }
-    }
-
-    private fun render(result: EngineState?) {
-        mutableState.value = result
-        val text = Notifications.ongoingText(result)
-        if (text != ongoingText) {
-            Notifications.updateOngoing(this, result)
-            ongoingText = text
-        }
-        if (result == null) {
-            overlay.hide()
-            return
-        }
-
-        val canOverlay = Permissions.canOverlay(this)
-        if (result.cover && canOverlay) overlay.show(result.day.end) else overlay.hide()
-        if (result.warningMinutes != null) Notifications.warn(this, result.remaining)
-        guidePermission(missing = !result.measuring || !canOverlay)
-    }
-
-    /** 권한이 꺼진 순간 한 번만 안내하고, 돌아오면 거둔다. */
-    private fun guidePermission(missing: Boolean) {
-        if (missing == permissionMissing) return
-        if (missing) Notifications.permissionNeeded(this) else Notifications.cancelPermissionNeeded(this)
-        permissionMissing = missing
     }
 
     companion object {
