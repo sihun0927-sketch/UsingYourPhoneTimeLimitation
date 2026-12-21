@@ -7,19 +7,16 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.phonelimit.core.Config
-import app.phonelimit.core.ExemptRules
-import app.phonelimit.core.ExemptTimeline
-import app.phonelimit.core.LimitRules
-import app.phonelimit.core.PendingLimit
+import app.phonelimit.core.CurrentSettings
 import app.phonelimit.core.Persisted
+import app.phonelimit.core.SettingsRepository
 import app.phonelimit.core.UsageDay
+import app.phonelimit.core.suggestedLimit
 import app.phonelimit.data.AppInfo
 import app.phonelimit.data.DataStoreSettings
 import app.phonelimit.data.InstalledApps
-import app.phonelimit.data.SettingsRepository
 import app.phonelimit.data.SystemRolesResolver
 import app.phonelimit.data.UsageEventSource
-import app.phonelimit.data.suggestedLimit
 import app.phonelimit.service.LimitService
 import app.phonelimit.service.Permissions
 import java.time.Duration
@@ -68,12 +65,7 @@ sealed interface AppState {
     data object Onboarding : AppState
 
     data class Settings(
-        val limit: Duration,
-        val pendingLimit: PendingLimit?,
-        val exempt: Set<String>,
-        val pendingExempt: Set<String>,
-        /** 다음 사용일의 시작 시각. */
-        val nextDayStart: Instant,
+        val current: CurrentSettings,
         /** 오늘 날짜. 예약이 적용되는 날이 오늘인지 내일인지 보여 주는 데 쓴다. */
         val today: LocalDate,
         val pastDays: List<PastDay>,
@@ -157,17 +149,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun describe(saved: Persisted, now: Instant): AppState {
         val zone = ZoneId.systemDefault()
-        val limit = saved.limit?.let { LimitRules.resolve(it, now) }
-        if (!saved.onboarded || limit == null) return AppState.Onboarding
-        val day = UsageDay.at(now, zone)
+        val current = SettingsRepository.current(saved, now, zone) ?: return AppState.Onboarding
         return AppState.Settings(
-            limit = limit.current,
-            pendingLimit = limit.pending,
-            exempt = ExemptTimeline(saved.exemptChanges).at(now),
-            pendingExempt = ExemptRules.pendingAdds(saved.exemptChanges, now),
-            nextDayStart = day.end,
+            current = current,
             today = now.atZone(zone).toLocalDate(),
-            pastDays = pastDays(day.key, saved.history),
+            pastDays = pastDays(UsageDay.at(now, zone).key, saved.history),
         )
     }
 

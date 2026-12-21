@@ -1,16 +1,10 @@
-package app.phonelimit.data
+package app.phonelimit.core
 
-import app.phonelimit.core.Config
-import app.phonelimit.core.ExemptChange
-import app.phonelimit.core.ExemptRules
-import app.phonelimit.core.LimitRules
-import app.phonelimit.core.LimitState
-import app.phonelimit.core.SettingsStore
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 
-/** 화면이 설정을 바꾸는 창구. */
+/** 저장된 설정을 읽고 바꾸는 창구. */
 class SettingsRepository(
     private val store: SettingsStore,
     private val clock: () -> Instant,
@@ -50,6 +44,21 @@ class SettingsRepository(
 
     private suspend fun updateExempt(change: (List<ExemptChange>) -> List<ExemptChange>) =
         store.update { it.copy(exemptChanges = change(it.exemptChanges)) }
+
+    companion object {
+        /** [saved]에서 [now]의 설정을 계산한다. 첫 설정 전이면 `null`이다. */
+        fun current(saved: Persisted, now: Instant, zone: ZoneId): CurrentSettings? {
+            if (!saved.onboarded || saved.limit == null) return null
+            val limit = LimitRules.resolve(saved.limit, now)
+            return CurrentSettings(
+                limit = limit.current,
+                pendingLimit = limit.pending,
+                exempt = ExemptTimeline(saved.exemptChanges).at(now),
+                pendingExempt = ExemptRules.pendingAdds(saved.exemptChanges, now),
+                nextDayStart = UsageDay.at(now, zone).end,
+            )
+        }
+    }
 }
 
 /** 첫 설정에서 제안하는 일일 한도. [average]를 모르면 [Config.DEFAULT_LIMIT]이다. */
