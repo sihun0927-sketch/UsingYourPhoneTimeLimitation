@@ -79,7 +79,7 @@ class LimitEngine(
         // 시간대가 바뀌면 예약의 적용 시각이 사용일 도중에 올 수 있어 매번 확인한다.
         if (saved.limit?.let { LimitRules.resolve(it, now) } != saved.limit) {
             store.update {
-                // 남은 시간이 다시 늘었으므로 새 한도에 맞춰 사전 경고를 다시 낸다.
+                // 차단 전이면 남은 시간이 다시 늘었으므로 새 한도에 맞춰 사전 경고를 다시 낸다.
                 it.copy(limit = it.limit?.let { limit -> LimitRules.resolve(limit, now) }, firedWarnings = emptySet())
             }
             saved = store.load()
