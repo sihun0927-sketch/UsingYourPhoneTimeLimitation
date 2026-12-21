@@ -7,6 +7,7 @@ import app.phonelimit.core.PermissionProblem
 import app.phonelimit.data.Permissions
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 
 /** 판단 결과를 알림과 차단 화면으로 드러낸다. 메인 스레드에서만 부른다. */
 class AndroidEffects(private val context: Context) : Effects {
@@ -16,7 +17,7 @@ class AndroidEffects(private val context: Context) : Effects {
     private var ongoingText: String? = null
 
     override fun updateOngoing(state: EngineState?) {
-        val text = Notifications.ongoingText(state)
+        val text = Notifications.ongoingText(state, ZoneId.systemDefault())
         if (text == ongoingText) return
         Notifications.updateOngoing(context, state)
         ongoingText = text

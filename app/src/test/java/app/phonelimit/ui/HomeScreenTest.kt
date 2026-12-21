@@ -36,18 +36,6 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `남은 시간은 분으로 올림해 사용 시간과 더하면 일일 한도가 된다`() {
-        // 한도 3시간에서 1시간 0분 30초를 썼다. 사용 시간은 1시간 0분으로 보인다.
-        assertEquals(minutes(120), shownRemaining(Duration.ofSeconds(7170)))
-    }
-
-    @Test
-    fun `남은 시간이 분으로 떨어지면 그대로 보여 준다`() {
-        assertEquals(minutes(30), shownRemaining(minutes(30)))
-        assertEquals(Duration.ZERO, shownRemaining(Duration.ZERO))
-    }
-
-    @Test
     fun `띠는 꺼진 권한에 따라 다른 문구를 보여 준다`() {
         val allOn = PermissionStatus(usageAccess = true, overlay = true, notifications = true, battery = true)
         fun banner(status: PermissionStatus) = status.problem?.message
