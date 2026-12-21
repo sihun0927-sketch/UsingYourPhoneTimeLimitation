@@ -41,10 +41,10 @@ object PersistedJson { fun encode(p: Persisted): String; fun decode(s: String?):
 
 **Files:**
 - Create: `service/LimitService.kt`, `service/BlockOverlay.kt`, `service/Notifications.kt`, `service/BootReceiver.kt`
-- Modify: `docs/device-checklist.md`, `app/src/main/AndroidManifest.xml`, `ui/MainActivity.kt`(Task 6A의 임시 디버그 화면에서 `오버레이 시험`을 빼고 "한도 1분으로 시작" 버튼과 현재 `EngineState` 표시를 더한다)
+- Modify: `docs/device-checklist.md`, `app/src/main/AndroidManifest.xml`, `core/LimitEngine.kt`(`EngineState`에 현재 앱을 더한다. 값은 `UsageSnapshot.foreground`다), `ui/MainActivity.kt`(Task 6A의 임시 디버그 화면에서 `오버레이 시험`을 빼고 "한도 1분으로 시작" 버튼과 현재 `EngineState` 표시를 더한다. 처음부터 다시 재생한 사용 시간과 현재 앱을 `EngineState`의 값 옆에 보여 준다)
 
 **Interfaces:**
-- Consumes: [`10-limit-engine.md`](10-limit-engine.md)의 `LimitEngine`, `EngineState`, `Persisted`. [`9-usage-rules.md`](9-usage-rules.md)의 `Config`, `UsageDay`. [`8-device-probe.md`](8-device-probe.md)의 `UsageEventSource`, `SystemRoles`, `SystemRolesResolver`, `Permissions`. 이 파일 Task 6B의 `DataStoreSettings`.
+- Consumes: [`10-limit-engine.md`](10-limit-engine.md)의 `LimitEngine`, `EngineState`, `Persisted`. [`9-usage-rules.md`](9-usage-rules.md)의 `Config`, `UsageDay`, `AppClassifier`, `ExemptTimeline`, `UsageReplayer`, `UsageSnapshot`. [`8-device-probe.md`](8-device-probe.md)의 `UsageEventSource`, `SystemRoles`, `SystemRolesResolver`, `Permissions`. 이 파일 Task 6B의 `DataStoreSettings`.
 - Produces:
 
 ```kotlin
@@ -76,7 +76,7 @@ object Notifications {
 
 - [ ] **Step 1:** 네 파일, Manifest, 임시 디버그 화면을 구현한다.
 - [ ] **Step 2:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
-- [ ] **Step 3:** `./gradlew :app:installDebug` 뒤 본인 폰에서 아래 목록을 항목마다 적힌 몫대로 하나씩 확인하고(공통 파일의 [기기 확인의 몫](common.md#기기-확인의-몫)), 각 항목의 결과(통과/실패와 본 것)를 `docs/device-checklist.md`에 적는다. 실패한 항목은 고친 뒤 다시 확인한다.
+- [ ] **Step 3:** `./gradlew :app:installDebug` 뒤 본인 폰에서 아래 목록을 항목마다 적힌 몫대로 하나씩 확인하고(공통 파일의 [기기 확인의 몫](common.md#기기-확인의-몫)), 각 항목의 결과(통과/실패와 본 것)를 `docs/device-checklist.md`에 적는다. 실패한 항목은 고친 뒤 다시 확인한다. 다만 15~17번이 실패하면 이 이슈(#11)에서 고치지 않고, 본 것을 `docs/device-checklist.md`에 적고 버그 이슈를 낸다. 15, 16번은 화면을 끄는 13번보다 먼저 한다.
 
   1. **[에이전트]** 권한 세 개를 켜고 한도 1분으로 시작하면 상시 알림에 남은 시간이 보인다.
      - 통과: 알림 목록에 `남은 사용 시간 H시간 M분`이 있다.
@@ -103,5 +103,11 @@ object Notifications {
   13. **[에이전트]** 화면을 끄고 10분 둔 뒤에도 사용 시간이 늘지 않는다.
       - 통과: 폰을 연결해 둔 채 차단 전 상태에서 화면을 끄고 10분 기다린다. 전원 버튼으로 화면만 켜고(잠금은 풀지 않는다) 몇 초 뒤 읽은 상시 알림의 남은 시간이 끄기 직전과 같다.
   14. **[사람]** 삼성의 절전(사용하지 않는 앱 절전)을 기본값으로 둔 채 하룻밤 뒤에도 서비스가 살아 있는지 본다. 죽었다면 필요한 절전 예외 설정을 적는다(Task 8의 안내 문구에 쓴다).
+  15. **[에이전트]** 늦게 기록되는 이벤트: 일반 앱 두 개를 20번쯤 오간 뒤, 디버그 화면에서 엔진의 값과 처음부터 다시 재생한 값을 견준다.
+      - 통과: 두 값의 사용 시간 차이가 1초 이내이고 현재 앱이 같다.
+  16. **[에이전트]** 같은 사용일 안에서 시계가 앞으로 간다: 일반 앱을 앞에 둔 채 자동 시간 설정을 끄고 adb로 시계를 1시간 앞으로 옮긴다(`cmd alarm set-time`. 이 폰에서 되는지는 확인되지 않았다). 옮긴 뒤의 시각이 초기화 시각을 넘지 않는 때에 한다. 끝나면 자동 시간 설정을 다시 켠다.
+      - 통과: 옮긴 직후 디버그 화면의 사용 시간이 옮기기 전 값에서 이어진다. 건너뛴 1시간이 더해지지 않는다.
+  17. **[에이전트: 시계 옮기기와 관찰 / 사람: 재부팅과 잠금 해제]** 재부팅 직후 시계가 틀어져 있다: 자동 시간 설정을 끄고 시계를 이틀 앞으로 옮긴 채 재부팅한다. 잠금을 푼 뒤 자동 시간 설정을 켜서 시계를 되돌린다.
+      - 통과: 되돌린 뒤 디버그 화면의 사용 시간과 차단 여부가 옮기기 전과 이어지고, `dumpsys activity services app.phonelimit`에 `LimitService`가 `isForeground=true`로 있다.
 
 - [ ] **Step 4:** 커밋 `feat: 차단 서비스, 알림, 차단 화면 추가`. 확인 결과를 PR 본문에 요약해 PR을 열고 멈춘다.
