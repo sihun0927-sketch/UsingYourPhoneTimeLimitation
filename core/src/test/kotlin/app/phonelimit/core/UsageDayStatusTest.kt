@@ -4,6 +4,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class UsageDayStatusTest {
@@ -49,12 +50,17 @@ class UsageDayStatusTest {
     }
 
     @Test
-    fun `차단 중에 마지막 값이 없으면 엔진이 대신 넣은 일일 한도를 사용 시간으로 담는다`() {
+    fun `차단 중에 마지막 값이 없어 사용 시간이 일일 한도로 와도 그대로 담는다`() {
         val noLastUsage = blocked.copy(usage = blocked.limit, measuring = false)
         assertEquals(
             UsageDayStatus.Blocked(usage = Duration.ofHours(3), until = dayEnd),
             UsageDayStatus.of(noLastUsage),
         )
+    }
+
+    @Test
+    fun `차단 중인데 사용 시간이 없으면 예외를 낸다`() {
+        assertThrows(IllegalStateException::class.java) { UsageDayStatus.of(blocked.copy(usage = null)) }
     }
 
     @Test
