@@ -12,7 +12,7 @@ class SettingsRepository(
 ) {
     /** 첫 설정의 값은 즉시 유효하다. 이미 마쳤으면 아무것도 하지 않는다. 다시 밟아 한도를 올릴 수 없어야 한다. */
     suspend fun completeOnboarding(limit: Duration, exempt: Set<String>) = store.update {
-        if (it.onboarded) {
+        if (it.onboardingCompleted()) {
             it
         } else {
             it.copy(
@@ -48,8 +48,8 @@ class SettingsRepository(
     companion object {
         /** [saved]에서 [now]의 설정을 계산한다. 첫 설정 전이면 `null`이다. */
         fun current(saved: Persisted, now: Instant, zone: ZoneId): CurrentSettings? {
-            if (!saved.onboarded || saved.limit == null) return null
-            val limit = LimitRules.resolve(saved.limit, now)
+            val savedLimit = saved.limit?.takeIf { saved.onboardingCompleted() } ?: return null
+            val limit = LimitRules.resolve(savedLimit, now)
             return CurrentSettings(
                 limit = limit.current,
                 pendingLimit = limit.pending,

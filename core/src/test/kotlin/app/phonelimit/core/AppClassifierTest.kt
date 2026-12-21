@@ -37,4 +37,25 @@ class AppClassifierTest {
         check("gone", setOf("gone"), counts = false, blocks = false)
         check("game", setOf("gone"), counts = true, blocks = true)
     }
+
+    @Test
+    fun `홈 화면과 이 앱 자신과 시스템 화면은 예외 앱 목록에서 숨긴다`() {
+        assertEquals(ExemptListing.HIDDEN, classifier.exemptListing("launcher"))
+        assertEquals(ExemptListing.HIDDEN, classifier.exemptListing("self"))
+        assertEquals(ExemptListing.HIDDEN, classifier.exemptListing("systemui"))
+    }
+
+    @Test
+    fun `전화는 예외 앱 목록에서 항상 예외다`() =
+        assertEquals(ExemptListing.ALWAYS_EXEMPT, classifier.exemptListing("dialer"))
+
+    @Test
+    fun `일반 앱은 예외 앱으로 고를 수 있다`() =
+        assertEquals(ExemptListing.SELECTABLE, classifier.exemptListing("game"))
+
+    @Test
+    fun `항상 예외이면서 숨길 앱이면 숨긴다`() {
+        val overlapping = AppClassifier(SystemRoles(setOf("both"), home = setOf("both"), uncounted = emptySet()))
+        assertEquals(ExemptListing.HIDDEN, overlapping.exemptListing("both"))
+    }
 }

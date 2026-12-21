@@ -75,8 +75,7 @@ fun SettingsScreen(state: AppState.Settings, model: AppViewModel) {
 @Composable
 private fun LimitSection(state: AppState.Settings, nextDay: String, model: AppViewModel) {
     val current = state.current
-    val saved = current.pendingLimit?.value ?: current.limit
-    var requested by rememberSaveable(current.limit, current.pendingLimit) { mutableStateOf(saved) }
+    var requested by rememberSaveable(current.limit, current.pendingLimit) { mutableStateOf(current.initialRequest) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("일일 한도")
@@ -92,13 +91,13 @@ private fun LimitSection(state: AppState.Settings, nextDay: String, model: AppVi
             }
         }
         LimitStepper(requested) { requested = it }
-        val change = current.limitChange(requested)
-        if (change == LimitChange.FROM_NEXT_DAY) Text(nextDay)
-        if (change == LimitChange.IMMEDIATE) Text("바로 적용됩니다. 다시 늘리면 다음 사용일부터 적용됩니다.")
-        if (change != LimitChange.FROM_NEXT_DAY && current.pendingLimit != null) Text("예약된 변경은 취소됩니다.")
+        val preview = current.limitChange(requested)
+        if (preview.change == LimitChange.FROM_NEXT_DAY) Text(nextDay)
+        if (preview.change == LimitChange.IMMEDIATE) Text("바로 적용됩니다. 다시 늘리면 다음 사용일부터 적용됩니다.")
+        if (preview.cancelsPending) Text("예약된 변경은 취소됩니다.")
         Button(
             onClick = { model.changeLimit(requested) },
-            enabled = requested != saved,
+            enabled = preview.change != LimitChange.NONE,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("일일 한도 바꾸기") }
     }

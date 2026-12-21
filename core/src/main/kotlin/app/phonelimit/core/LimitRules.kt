@@ -26,9 +26,16 @@ enum class LimitChange {
     /** 지금의 일일 한도와 같아 예약만 지운다. */
     CANCEL_PENDING_ONLY,
 
-    /** 지금의 일일 한도와 같고 예약도 없어 달라지는 것이 없다. */
+    /** 이미 예약된 값과 같거나, 예약 없이 지금의 일일 한도와 같아 달라지는 것이 없다. */
     NONE,
 }
+
+/** 일일 한도를 바꾸기 전에 보여 줄 것. */
+data class LimitPreview(
+    val change: LimitChange,
+    /** 이 변경으로 지금의 예약이 취소되는가. 예약의 값만 바뀌는 것은 취소가 아니다. */
+    val cancelsPending: Boolean,
+)
 
 /** 일일 한도의 설정 변경 규칙. */
 internal object LimitRules {
@@ -36,11 +43,19 @@ internal object LimitRules {
     fun classify(state: LimitState, requested: Duration): LimitChange {
         val value = inRange(requested)
         return when {
+            value == state.pending?.value -> LimitChange.NONE
             value > state.current -> LimitChange.FROM_NEXT_DAY
             value < state.current -> LimitChange.IMMEDIATE
             state.pending != null -> LimitChange.CANCEL_PENDING_ONLY
             else -> LimitChange.NONE
         }
+    }
+
+    /** [classify]의 결과와, 그때 [state]의 예약이 취소되는지를 함께 돌려준다. */
+    fun preview(state: LimitState, requested: Duration): LimitPreview {
+        val change = classify(state, requested)
+        val clearsPending = change == LimitChange.IMMEDIATE || change == LimitChange.CANCEL_PENDING_ONLY
+        return LimitPreview(change, cancelsPending = clearsPending && state.pending != null)
     }
 
     /** [classify]가 정한 대로 바꾼다. 적용 시각이 지난 예약은 먼저 현재 값으로 올린다. */
