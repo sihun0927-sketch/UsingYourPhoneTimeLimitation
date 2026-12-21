@@ -76,6 +76,7 @@ sealed interface AppState {
         val nextDayStart: Instant,
         /** 오늘 날짜. 예약이 적용되는 날이 오늘인지 내일인지 보여 주는 데 쓴다. */
         val today: LocalDate,
+        val pastDays: List<PastDay>,
     ) : AppState
 }
 
@@ -103,6 +104,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun refresh() {
         resumedAt.value = Instant.now()
         permissions = readPermissions()
+        // 강제 종료된 뒤 앱을 열면 여기서 서비스가 돌아온다.
+        viewModelScope.launch { if (store.load().onboarded) LimitService.start(getApplication()) }
         viewModelScope.launch { apps = withContext(Dispatchers.Default) { readApps() } }
     }
 
@@ -156,13 +159,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val zone = ZoneId.systemDefault()
         val limit = saved.limit?.let { LimitRules.resolve(it, now) }
         if (!saved.onboarded || limit == null) return AppState.Onboarding
+        val day = UsageDay.at(now, zone)
         return AppState.Settings(
             limit = limit.current,
             pendingLimit = limit.pending,
             exempt = ExemptTimeline(saved.exemptChanges).at(now),
             pendingExempt = ExemptRules.pendingAdds(saved.exemptChanges, now),
-            nextDayStart = UsageDay.at(now, zone).end,
+            nextDayStart = day.end,
             today = now.atZone(zone).toLocalDate(),
+            pastDays = pastDays(day.key, saved.history),
         )
     }
 

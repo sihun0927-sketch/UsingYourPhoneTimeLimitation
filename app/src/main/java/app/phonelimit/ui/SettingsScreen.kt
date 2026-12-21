@@ -140,6 +140,6 @@ private fun formatDayAndTime(t: Instant, today: LocalDate): String {
     return "$day ${formatTime(t)}"
 }
 
-private fun formatTime(t: Instant): String = TIME_FORMAT.format(t.atZone(ZoneId.systemDefault()))
+internal fun formatTime(t: Instant): String = TIME_FORMAT.format(t.atZone(ZoneId.systemDefault()))
 
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")

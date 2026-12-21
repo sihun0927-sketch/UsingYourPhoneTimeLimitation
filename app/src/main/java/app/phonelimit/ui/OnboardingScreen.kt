@@ -102,7 +102,7 @@ private fun PermissionStep(model: AppViewModel, modifier: Modifier) {
 
 private const val NOTIFICATIONS = Manifest.permission.POST_NOTIFICATIONS
 
-private fun notificationSettingsIntent(context: Context): Intent =
+internal fun notificationSettingsIntent(context: Context): Intent =
     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 
 @Composable
