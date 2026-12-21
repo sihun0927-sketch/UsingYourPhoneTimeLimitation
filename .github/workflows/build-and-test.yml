@@ -3,7 +3,7 @@ name: 빌드와 단위 테스트
 # paths 필터를 쓰지 않는다. 필터로 건너뛴 필수 검사는 대기 상태로 남아 PR을 병합할 수 없다.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, chore/26-tmp-base]
 
 permissions:
   contents: read
