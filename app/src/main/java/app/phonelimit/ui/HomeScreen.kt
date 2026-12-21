@@ -36,12 +36,12 @@ import app.phonelimit.core.Config
 import app.phonelimit.core.DayRecord
 import app.phonelimit.core.EngineState
 import app.phonelimit.core.PermissionProblem
+import app.phonelimit.core.ceilToMinutes
 import app.phonelimit.data.Permissions
 import app.phonelimit.service.LimitService
 import java.time.Duration
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 
 /** 막대 하나로 보여 줄 지난 사용일. 기록이 없거나 0분이면 [usage]가 `null`이고 빈 칸으로 보인다. */
 data class PastDay(val key: LocalDate, val usage: Duration?)
@@ -53,12 +53,6 @@ internal fun pastDays(today: LocalDate, history: List<DayRecord>): List<PastDay>
         val key = today.minusDays(ago.toLong())
         PastDay(key, usageByDay[key])
     }
-}
-
-/** 사용 시간은 분으로 내려 보여 주므로, 남은 시간은 올려야 둘의 합이 일일 한도와 맞는다. */
-internal fun shownRemaining(remaining: Duration): Duration {
-    val minutes = remaining.truncatedTo(ChronoUnit.MINUTES)
-    return if (remaining > minutes) minutes.plusMinutes(1) else minutes
 }
 
 /** 꺼진 권한 때문에 무엇이 안 되는지. 첫 화면의 띠와 권한 안내 알림이 함께 쓴다. */
@@ -113,7 +107,7 @@ private fun TodaySection(engine: EngineState?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("사용 시간 ${formatDuration(engine.usage)}", style = MaterialTheme.typography.headlineLarge)
         Text(
-            "남은 시간 ${formatDuration(shownRemaining(engine.remaining))}",
+            "남은 시간 ${formatDuration(engine.remaining.ceilToMinutes())}",
             style = MaterialTheme.typography.headlineLarge,
         )
         if (engine.blocked) {

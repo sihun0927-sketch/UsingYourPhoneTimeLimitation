@@ -1,10 +1,57 @@
 package app.phonelimit.service
 
+import app.phonelimit.core.EngineState
 import app.phonelimit.core.PermissionProblem
+import app.phonelimit.core.UsageDay
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NotificationsTest {
+    private val kst = ZoneId.of("Asia/Seoul")
+    private val newYork = ZoneId.of("America/New_York")
+    private val limit = Duration.ofHours(3)
+
+    private fun state(remaining: Duration, blocked: Boolean = false) = EngineState(
+        day = UsageDay.at(Instant.parse("2026-12-20T06:00:00Z"), kst), // 12-21 04:00 KST에 끝난다
+        usage = limit - remaining,
+        limit = limit,
+        remaining = remaining,
+        blocked = blocked,
+        cover = false,
+        warningMinutes = null,
+        measuring = true,
+        foreground = null,
+    )
+
+    @Test
+    fun `상시 알림은 판단하기 전이면 확인하고 있다고 알린다`() {
+        assertEquals("사용 시간을 확인하고 있습니다", Notifications.ongoingText(null, kst))
+    }
+
+    @Test
+    fun `상시 알림은 차단 전이면 남은 사용 시간을 분으로 올림해 알린다`() {
+        fun text(remaining: Duration) = Notifications.ongoingText(state(remaining), kst)
+        assertEquals("남은 사용 시간 0시간 30분", text(Duration.ofMinutes(29).plusSeconds(59)))
+        assertEquals("남은 사용 시간 2시간 0분", text(Duration.ofMinutes(119).plusSeconds(30)))
+    }
+
+    @Test
+    fun `상시 알림은 차단 중이면 풀리는 시각을 정한 시간대로 알린다`() {
+        val blocked = state(Duration.ZERO, blocked = true)
+        assertEquals("차단 중 · 04:00에 풀립니다", Notifications.ongoingText(blocked, kst))
+        assertEquals("차단 중 · 14:00에 풀립니다", Notifications.ongoingText(blocked, newYork))
+    }
+
+    @Test
+    fun `사전 경고는 남은 사용 시간을 분으로 올림해 알린다`() {
+        assertEquals("사용 시간이 30분 남았습니다", Notifications.warningText(Duration.ofMinutes(29).plusSeconds(59)))
+        assertEquals("사용 시간이 1분 남았습니다", Notifications.warningText(Duration.ofSeconds(59)))
+        assertEquals("사용 시간이 1분 남았습니다", Notifications.warningText(Duration.ofSeconds(1)))
+    }
+
     @Test
     fun `권한 안내 알림은 문제의 종류를 알리고 권한을 켜 달라고 한다`() {
         assertEquals(

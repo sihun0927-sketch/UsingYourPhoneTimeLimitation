@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import app.phonelimit.core.EngineState
 import app.phonelimit.core.PermissionProblem
+import app.phonelimit.core.ceilToMinutes
 import app.phonelimit.ui.MainActivity
 import app.phonelimit.ui.message
 import java.time.Duration
@@ -37,16 +38,16 @@ object Notifications {
 
     /** 상시 알림. 아직 판단한 적이 없으면 [s]는 `null`이다. */
     fun ongoing(c: Context, s: EngineState?): Notification =
-        builder(c, ONGOING_CHANNEL, ongoingText(s))
+        builder(c, ONGOING_CHANNEL, ongoingText(s, ZoneId.systemDefault()))
             .setOngoing(true)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
 
-    /** 상시 알림의 문구. 이것이 달라질 때만 알림을 갱신한다. */
-    internal fun ongoingText(s: EngineState?): String = when {
+    /** 상시 알림의 문구. 이것이 달라질 때만 알림을 갱신한다. 차단이 풀리는 시각은 [zone]의 현지 시각으로 적는다. */
+    internal fun ongoingText(s: EngineState?, zone: ZoneId): String = when {
         s == null -> "사용 시간을 확인하고 있습니다"
-        s.blocked -> "차단 중 · ${TIME_FORMAT.format(s.day.end.atZone(ZoneId.systemDefault()))}에 풀립니다"
-        else -> Duration.ofMinutes(minutesLeft(s.remaining)).let {
+        s.blocked -> "차단 중 · ${TIME_FORMAT.format(s.day.end.atZone(zone))}에 풀립니다"
+        else -> s.remaining.ceilToMinutes().let {
             "남은 사용 시간 ${it.toHours()}시간 ${it.toMinutesPart()}분"
         }
     }
@@ -54,9 +55,12 @@ object Notifications {
     fun updateOngoing(c: Context, s: EngineState?) = manager(c).notify(ONGOING_ID, ongoing(c, s))
 
     fun warn(c: Context, remaining: Duration) {
-        val text = "사용 시간이 ${minutesLeft(remaining)}분 남았습니다"
-        manager(c).notify(WARNING_ID, builder(c, WARNING_CHANNEL, text).setAutoCancel(true).build())
+        manager(c).notify(WARNING_ID, builder(c, WARNING_CHANNEL, warningText(remaining)).setAutoCancel(true).build())
     }
+
+    /** 사전 경고의 문구. */
+    internal fun warningText(remaining: Duration): String =
+        "사용 시간이 ${remaining.ceilToMinutes().toMinutes()}분 남았습니다"
 
     fun permissionNeeded(c: Context, problem: PermissionProblem) {
         val openApp = PendingIntent.getActivity(
@@ -76,12 +80,6 @@ object Notifications {
         "${problem.message}. 눌러서 권한을 다시 켜 주세요"
 
     fun cancelPermissionNeeded(c: Context) = manager(c).cancel(PERMISSION_ID)
-
-    /** 남은 시간을 분으로 올림한다. 마지막 1분 동안 0분으로 보이지 않게 한다. */
-    private fun minutesLeft(remaining: Duration): Long {
-        val minutes = remaining.toMinutes()
-        return if (remaining > Duration.ofMinutes(minutes)) minutes + 1 else minutes
-    }
 
     private fun builder(c: Context, channel: String, text: String) =
         Notification.Builder(c, channel)
