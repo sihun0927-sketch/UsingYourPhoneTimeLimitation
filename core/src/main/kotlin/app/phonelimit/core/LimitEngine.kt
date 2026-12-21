@@ -36,10 +36,14 @@ interface SettingsStore {
 
 data class EngineState(
     val day: UsageDay,
-    val usage: Duration,
+    /**
+     * [measuring]이 거짓이면 이번 사용일에 마지막으로 계산한 값이다. 그 값도 없으면,
+     * 차단 중에는 [limit]이고 차단 중이 아니면 모른다는 뜻의 `null`이다.
+     */
+    val usage: Duration?,
     val limit: Duration,
-    /** 차단 중이면 항상 0이다. 그래서 [usage]와 더해도 [limit]보다 작을 수 있다. */
-    val remaining: Duration,
+    /** [usage]를 모르면 `null`이다. 차단 중이면 항상 0이라서, [usage]와 더해도 [limit]보다 작을 수 있다. */
+    val remaining: Duration?,
     val blocked: Boolean,
     /** 지금 차단 화면을 덮어야 하는가. */
     val cover: Boolean,
@@ -94,9 +98,9 @@ class LimitEngine(
         val blocked = wasBlocked || (snapshot != null && BlockRules.isBlocked(snapshot.usage, limit))
         if (blocked && !wasBlocked) store.update { it.copy(lastBlockedDay = day.start) }
 
-        val usage = lastUsage ?: if (blocked) limit else Duration.ZERO
-        val remaining = if (blocked) Duration.ZERO else maxOf(limit - usage, Duration.ZERO)
-        val warning = if (blocked) null else BlockRules.dueWarning(remaining, saved.firedWarnings)
+        val usage = lastUsage ?: if (blocked) limit else null
+        val remaining = if (blocked) Duration.ZERO else usage?.let { maxOf(limit - it, Duration.ZERO) }
+        val warning = if (blocked) null else remaining?.let { BlockRules.dueWarning(it, saved.firedWarnings) }
         if (warning != null) store.update { it.copy(firedWarnings = warning.fired, firedDay = day.start) }
 
         return EngineState(

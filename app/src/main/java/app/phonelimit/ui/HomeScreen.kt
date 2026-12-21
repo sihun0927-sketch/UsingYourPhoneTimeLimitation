@@ -104,12 +104,18 @@ private fun TodaySection(engine: EngineState?) {
         Text("사용 시간을 확인하고 있습니다", style = MaterialTheme.typography.titleLarge)
         return
     }
+    val usage = engine.usage
+    val remaining = engine.remaining
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("사용 시간 ${formatDuration(engine.usage)}", style = MaterialTheme.typography.headlineLarge)
-        Text(
-            "남은 시간 ${formatDuration(engine.remaining.ceilToMinutes())}",
-            style = MaterialTheme.typography.headlineLarge,
-        )
+        if (usage == null || remaining == null) {
+            Text("사용 시간을 알 수 없습니다", style = MaterialTheme.typography.headlineLarge)
+        } else {
+            Text("사용 시간 ${formatDuration(usage)}", style = MaterialTheme.typography.headlineLarge)
+            Text(
+                "남은 시간 ${formatDuration(remaining.ceilToMinutes())}",
+                style = MaterialTheme.typography.headlineLarge,
+            )
+        }
         if (engine.blocked) {
             Text(
                 "차단 중 · ${formatTime(engine.day.end)}에 풀립니다",

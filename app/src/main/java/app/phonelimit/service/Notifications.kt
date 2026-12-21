@@ -47,9 +47,9 @@ object Notifications {
     internal fun ongoingText(s: EngineState?, zone: ZoneId): String = when {
         s == null -> "사용 시간을 확인하고 있습니다"
         s.blocked -> "차단 중 · ${TIME_FORMAT.format(s.day.end.atZone(zone))}에 풀립니다"
-        else -> s.remaining.ceilToMinutes().let {
+        else -> s.remaining?.ceilToMinutes()?.let {
             "남은 사용 시간 ${it.toHours()}시간 ${it.toMinutesPart()}분"
-        }
+        } ?: "사용 시간을 알 수 없습니다"
     }
 
     fun updateOngoing(c: Context, s: EngineState?) = manager(c).notify(ONGOING_ID, ongoing(c, s))
