@@ -38,6 +38,7 @@ data class EngineState(
     val day: UsageDay,
     val usage: Duration,
     val limit: Duration,
+    /** 차단 중이면 항상 0이다. 그래서 [usage]와 더해도 [limit]보다 작을 수 있다. */
     val remaining: Duration,
     val blocked: Boolean,
     /** 지금 차단 화면을 덮어야 하는가. */
@@ -78,7 +79,7 @@ class LimitEngine(
         // 시간대가 바뀌면 예약의 적용 시각이 사용일 도중에 올 수 있어 매번 확인한다.
         if (saved.limit?.let { LimitRules.resolve(it, now) } != saved.limit) {
             store.update {
-                // 남은 시간이 다시 늘었으므로 새 한도에 맞춰 사전 경고를 다시 낸다.
+                // 차단 전이면 남은 시간이 다시 늘었으므로 새 한도에 맞춰 사전 경고를 다시 낸다.
                 it.copy(limit = it.limit?.let { limit -> LimitRules.resolve(limit, now) }, firedWarnings = emptySet())
             }
             saved = store.load()
@@ -94,7 +95,7 @@ class LimitEngine(
         if (blocked && !wasBlocked) store.update { it.copy(lastBlockedDay = day.start) }
 
         val usage = lastUsage ?: if (blocked) limit else Duration.ZERO
-        val remaining = maxOf(limit - usage, Duration.ZERO)
+        val remaining = if (blocked) Duration.ZERO else maxOf(limit - usage, Duration.ZERO)
         val warning = if (blocked) null else BlockRules.dueWarning(remaining, saved.firedWarnings)
         if (warning != null) store.update { it.copy(firedWarnings = warning.fired, firedDay = day.start) }
 
