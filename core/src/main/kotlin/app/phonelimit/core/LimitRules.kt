@@ -11,7 +11,10 @@ data class LimitState(val current: Duration, val pending: PendingLimit?)
 
 /** 일일 한도의 설정 변경 규칙. */
 object LimitRules {
-    /** 한도감소변경은 즉시 적용하고 예약을 지운다. 한도증가변경은 다음 사용일부터로 예약한다. */
+    /**
+     * 한도감소변경은 즉시 적용하고 예약을 지운다. 한도증가변경은 다음 사용일부터로 예약한다.
+     * 현재 값과 같으면 예약만 지운다. 현재 값은 적용 시각이 지난 예약을 반영한 값이다.
+     */
     fun change(state: LimitState, requested: Duration, now: Instant, zone: ZoneId): LimitState {
         val current = resolve(state, now).current
         val value = requested.coerceIn(Config.MIN_LIMIT, Config.MAX_LIMIT)

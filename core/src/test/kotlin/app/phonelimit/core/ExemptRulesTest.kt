@@ -81,4 +81,13 @@ class ExemptRulesTest {
         assertEquals(listOf(t1, t2), ExemptRules.prune(base + t1 + t2, now))
         assertEquals(listOf(t2), ExemptRules.prune(listOf(t2), now))
     }
+
+    @Test
+    fun `예약을 취소해도 지난 시각의 예외 앱은 그대로다`() {
+        val removed = ExemptRules.remove(base, "a", now)
+        val addedAgain = ExemptRules.add(removed, "a", now.plusSeconds(60), kst)
+        val cancelled = ExemptRules.cancelPendingAdd(addedAgain, "a", now.plusSeconds(120))
+        assertEquals(setOf("a"), cancelled.at(now.minusSeconds(1)))
+        assertEquals(emptySet<String>(), cancelled.at(nextReset))
+    }
 }

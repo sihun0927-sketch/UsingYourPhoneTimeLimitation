@@ -164,4 +164,25 @@ class UsageReplayerTest {
         replayer.feed(twoApps.drop(3))
         assertEquals(minutes(30), replayer.snapshot(t("10:00")).usage)
     }
+
+    @Test
+    fun `잠금화면이 풀리면 다시 센다`() {
+        val events = listOf(
+            KeyguardShown(t("08:00")),
+            ScreenOn(t("09:00")),
+            AppResumed(t("09:00"), "a"),
+            KeyguardHidden(t("09:10")),
+        )
+        assertEquals(UsageSnapshot(minutes(10), "a"), replay(events, t("09:20")))
+    }
+
+    @Test
+    fun `화면이 꺼진 동안 앱이 떠도 세지 않는다`() {
+        val beforeScreenOn = listOf(AppResumed(t("09:00"), "a"))
+        assertEquals(UsageSnapshot(Duration.ZERO, null), replay(beforeScreenOn, t("09:20")))
+
+        val afterScreenOff = on(t("09:00")) + AppResumed(t("09:00"), "a") + ScreenOff(t("09:10")) +
+            AppResumed(t("09:15"), "a")
+        assertEquals(UsageSnapshot(minutes(10), null), replay(afterScreenOff, t("09:30")))
+    }
 }

@@ -62,4 +62,10 @@ class BlockRulesTest {
         assertNull(due(0, emptySet()))
         assertNull(due(-1, emptySet()))
     }
+
+    @Test
+    fun `사전 경고는 남은 시간이 시점보다 1초라도 많으면 내지 않는다`() {
+        assertNull(BlockRules.dueWarning(Duration.ofMinutes(30).plusSeconds(1), emptySet()))
+        assertNull(BlockRules.dueWarning(Duration.ofMinutes(5).plusSeconds(1), setOf(30)))
+    }
 }

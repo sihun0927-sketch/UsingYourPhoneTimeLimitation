@@ -28,4 +28,10 @@ class ExemptTimelineTest {
         assertEquals(emptyList<Instant>(), timeline.changeTimesIn(t("12:00"), t("13:00")))
         assertEquals(listOf(t("12:00")), timeline.changeTimesIn(t("11:00"), t("12:00")))
     }
+
+    @Test
+    fun `변경 목록의 순서와 상관없이 변경 시각은 이른 것부터 돌려준다`() {
+        val unordered = ExemptTimeline(listOf(ExemptChange(t("13:00"), emptySet()), ExemptChange(t("12:00"), setOf("a"))))
+        assertEquals(listOf(t("12:00"), t("13:00")), unordered.changeTimesIn(t("11:00"), t("14:00")))
+    }
 }
