@@ -159,8 +159,8 @@ private fun Bar(day: PastDay, top: Duration, modifier: Modifier) {
         if (day.usage != null) {
             Box(
                 Modifier.fillMaxWidth()
-                    .fillMaxHeight(day.usage.fractionOf(top))
                     .heightIn(min = 2.dp)
+                    .fillMaxHeight(day.usage.fractionOf(top))
                     .background(MaterialTheme.colorScheme.primary),
             )
         }
