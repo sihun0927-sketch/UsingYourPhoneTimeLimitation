@@ -1,9 +1,6 @@
 package app.phonelimit.ui
 
 import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,7 +67,9 @@ private fun PermissionStep(model: AppViewModel, modifier: Modifier) {
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             model.refresh()
             // 두 번 거부하면 시스템이 권한 창을 띄우지 않고 바로 거부로 답한다. 그때는 설정 화면에서 켜야 한다.
-            if (!granted && !askableBefore && !askable()) context.startActivity(notificationSettingsIntent(context))
+            if (!granted && !askableBefore && !askable()) {
+                context.startActivity(Permissions.notificationSettingsIntent(context))
+            }
         }
 
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -102,9 +101,6 @@ private fun PermissionStep(model: AppViewModel, modifier: Modifier) {
 }
 
 private const val NOTIFICATIONS = Manifest.permission.POST_NOTIFICATIONS
-
-internal fun notificationSettingsIntent(context: Context): Intent =
-    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 
 @Composable
 private fun PermissionRow(name: String, reason: String, granted: Boolean, open: () -> Unit) {

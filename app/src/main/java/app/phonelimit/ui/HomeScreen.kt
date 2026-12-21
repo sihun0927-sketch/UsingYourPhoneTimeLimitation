@@ -1,7 +1,5 @@
 package app.phonelimit.ui
 
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,12 +34,14 @@ import app.phonelimit.core.Config
 import app.phonelimit.core.DayRecord
 import app.phonelimit.core.PermissionProblem
 import app.phonelimit.core.UsageDayStatus
+import app.phonelimit.data.PermissionStatus
 import app.phonelimit.data.Permissions
 import app.phonelimit.service.LimitService
 import app.phonelimit.text.CHECKING_TEXT
 import app.phonelimit.text.UNKNOWN_TEXT
 import app.phonelimit.text.blockedText
 import app.phonelimit.text.formatDuration
+import app.phonelimit.text.message
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
@@ -58,14 +58,6 @@ internal fun pastDays(today: LocalDate, history: List<DayRecord>): List<PastDay>
         PastDay(key, usageByDay[key])
     }
 }
-
-/** 꺼진 권한 때문에 무엇이 안 되는지. 첫 화면의 띠와 권한 안내 알림이 함께 쓴다. */
-internal val PermissionProblem.message: String
-    get() = when (this) {
-        PermissionProblem.USAGE_ACCESS -> "측정이 멈췄습니다"
-        PermissionProblem.OVERLAY -> "차단 화면을 띄울 수 없습니다"
-        PermissionProblem.NOTIFICATIONS -> "사전 경고를 보낼 수 없습니다"
-    }
 
 /** 첫 화면. 이번 사용일의 사용 시간과 남은 시간, 지난 사용일들의 기록을 보여 준다. */
 @Composable
@@ -88,18 +80,11 @@ private fun PermissionBanner(problem: PermissionProblem) {
     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(problem.message, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Button(onClick = { context.startActivity(permissionIntent(context, problem)) }) {
+            Button(onClick = { context.startActivity(Permissions.permissionIntent(context, problem)) }) {
                 Text("권한 열기")
             }
         }
     }
-}
-
-/** 꺼진 권한을 켜는 설정 화면. */
-private fun permissionIntent(context: Context, problem: PermissionProblem): Intent = when (problem) {
-    PermissionProblem.USAGE_ACCESS -> Permissions.usageAccessIntent(context)
-    PermissionProblem.OVERLAY -> Permissions.overlayIntent(context)
-    PermissionProblem.NOTIFICATIONS -> notificationSettingsIntent(context)
 }
 
 /** 이번 사용일을 보여 주는 첫 화면의 줄 하나. */

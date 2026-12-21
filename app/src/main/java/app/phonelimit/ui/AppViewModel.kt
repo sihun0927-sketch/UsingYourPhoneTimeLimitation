@@ -8,7 +8,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.phonelimit.core.Config
 import app.phonelimit.core.CurrentSettings
-import app.phonelimit.core.PermissionProblem
 import app.phonelimit.core.Persisted
 import app.phonelimit.core.SettingsRepository
 import app.phonelimit.core.UsageDay
@@ -32,18 +31,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-data class PermissionStatus(
-    val usageAccess: Boolean,
-    val overlay: Boolean,
-    val notifications: Boolean,
-    val battery: Boolean,
-) {
-    /** 필수 권한이 꺼져 생긴 문제. 모두 켜져 있으면 `null`이다. 배터리 최적화 제외는 권할 뿐 필수가 아니다. */
-    val problem: PermissionProblem? get() = PermissionProblem.of(usageAccess, overlay, notifications)
-
-    val requiredGranted get() = problem == null
-}
 
 /** 예외 앱을 고를 목록. [alwaysExempt]는 보여 주기만 한다. */
 data class AppChoices(val alwaysExempt: List<AppInfo>, val selectable: List<AppInfo>)
@@ -85,7 +72,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<AppState> = combine(store.flow, resumedAt) { saved, _ -> describe(saved, Instant.now()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppState.Loading)
 
-    var permissions by mutableStateOf(readPermissions())
+    var permissions by mutableStateOf(Permissions.status(application))
         private set
 
     /** 아직 읽지 않았으면 `null`이다. */
@@ -98,7 +85,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** 설정에서 돌아왔을 때 권한과 앱 목록이 달라졌을 수 있다. */
     fun refresh() {
         resumedAt.value = Instant.now()
-        permissions = readPermissions()
+        permissions = Permissions.status(getApplication())
         // 강제 종료된 뒤 앱을 열면 여기서 서비스가 돌아온다.
         viewModelScope.launch { if (store.load().onboarded) LimitService.start(getApplication()) }
         viewModelScope.launch { apps = withContext(Dispatchers.Default) { readApps() } }
@@ -157,16 +144,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             current = current,
             today = now.atZone(zone).toLocalDate(),
             pastDays = pastDays(UsageDay.at(now, zone).key, saved.history),
-        )
-    }
-
-    private fun readPermissions(): PermissionStatus {
-        val app = getApplication<Application>()
-        return PermissionStatus(
-            usageAccess = Permissions.hasUsageAccess(app),
-            overlay = Permissions.canOverlay(app),
-            notifications = Permissions.canNotify(app),
-            battery = Permissions.ignoresBatteryOptimizations(app),
         )
     }
 

@@ -13,8 +13,8 @@ import app.phonelimit.text.CHECKING_TEXT
 import app.phonelimit.text.UNKNOWN_TEXT
 import app.phonelimit.text.blockedText
 import app.phonelimit.text.formatDuration
+import app.phonelimit.text.message
 import app.phonelimit.ui.MainActivity
-import app.phonelimit.ui.message
 import java.time.Duration
 import java.time.ZoneId
 

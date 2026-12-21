@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import app.phonelimit.core.PermissionProblem
 
 object Permissions {
     fun hasUsageAccess(c: Context): Boolean {
@@ -34,6 +35,21 @@ object Permissions {
     fun ignoresBatteryOptimizations(c: Context): Boolean =
         c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
 
+    /** 네 권한이 지금 켜져 있는지 한 번에 읽는다. */
+    fun status(c: Context): PermissionStatus = PermissionStatus(
+        usageAccess = hasUsageAccess(c),
+        overlay = canOverlay(c),
+        notifications = canNotify(c),
+        battery = ignoresBatteryOptimizations(c),
+    )
+
+    /** 꺼진 권한을 켜는 설정 화면. */
+    fun permissionIntent(c: Context, problem: PermissionProblem): Intent = when (problem) {
+        PermissionProblem.USAGE_ACCESS -> usageAccessIntent(c)
+        PermissionProblem.OVERLAY -> overlayIntent(c)
+        PermissionProblem.NOTIFICATIONS -> notificationSettingsIntent(c)
+    }
+
     /** 이 앱의 항목을 바로 연다. 그 화면이 없는 기기에서는 전체 목록을 연다. */
     fun usageAccessIntent(c: Context): Intent {
         val direct = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, packageUri(c))
@@ -45,6 +61,9 @@ object Permissions {
     }
 
     fun overlayIntent(c: Context): Intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri(c))
+
+    fun notificationSettingsIntent(c: Context): Intent =
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
 
     // 스토어에 올리지 않으므로 스토어 정책 경고는 해당하지 않는다.
     @SuppressLint("BatteryLife")
