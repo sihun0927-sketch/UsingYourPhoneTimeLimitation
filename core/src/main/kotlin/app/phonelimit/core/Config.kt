@@ -26,6 +26,9 @@ object Config {
     val MIN_LIMIT: Duration = Duration.ofMinutes(15)
     val MAX_LIMIT: Duration = Duration.ofHours(24)
 
+    /** 지난 평균을 모를 때 첫 설정에서 제안하는 일일 한도. */
+    val DEFAULT_LIMIT: Duration = Duration.ofHours(3)
+
     /** 사용일 시작 때의 화면과 앱 상태를 알아내려고 그 전으로 거슬러 읽는 시간. */
     val STATE_LOOKBACK: Duration = Duration.ofHours(12)
 }
