@@ -67,6 +67,7 @@ class LimitEngineTest {
             cover = false,
             warningMinutes = null,
             measuring = true,
+            foreground = "game",
         )
         assertEquals(expected, engine(FakeStore(setUp)).tick(t("11:00")))
     }
@@ -90,6 +91,7 @@ class LimitEngineTest {
         val state = engine(FakeStore(setUp)).state(t("12:02"))
         assertTrue(state.blocked)
         assertFalse(state.cover)
+        assertEquals("maps", state.foreground)
         assertEquals(minutes(181), state.usage)
         assertEquals(Duration.ZERO, state.remaining)
     }
@@ -234,6 +236,7 @@ class LimitEngineTest {
         assertFalse(denied.measuring)
         assertTrue(denied.blocked)
         assertFalse(denied.cover)
+        assertNull(denied.foreground)
         assertEquals(hours(3), denied.usage)
         assertEquals(Duration.ZERO, denied.remaining)
 

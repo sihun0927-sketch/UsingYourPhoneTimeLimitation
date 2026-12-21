@@ -1,15 +1,7 @@
 package app.phonelimit.ui
 
 import android.Manifest
-import android.content.Context
-import android.graphics.Color
-import android.graphics.PixelFormat
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.view.Gravity
-import android.view.WindowManager
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,29 +25,54 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.phonelimit.core.AppClassifier
 import app.phonelimit.core.AppPaused
 import app.phonelimit.core.AppResumed
+import app.phonelimit.core.Config
+import app.phonelimit.core.ExemptTimeline
+import app.phonelimit.core.LimitState
+import app.phonelimit.core.UsageDay
 import app.phonelimit.core.UsageEvent
+import app.phonelimit.core.UsageReplayer
+import app.phonelimit.core.UsageSnapshot
+import app.phonelimit.data.DataStoreSettings
 import app.phonelimit.data.SystemRolesResolver
 import app.phonelimit.data.UsageEventSource
+import app.phonelimit.service.LimitService
 import app.phonelimit.service.Permissions
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** 임시 기기 확인 화면(이슈 #8). 첫 설정과 첫 화면을 만들 때 지운다. */
+/** 임시 기기 확인 화면(이슈 #8, #11). 첫 설정과 첫 화면을 만들 때 지운다. */
 class MainActivity : ComponentActivity() {
     private var usageAccess by mutableStateOf(false)
     private var overlay by mutableStateOf(false)
     private var notifications by mutableStateOf(false)
     private var output by mutableStateOf("")
+    private var engineOutput by mutableStateOf("")
 
     private val requestNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshPermissions() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    engineOutput = withContext(Dispatchers.Default) { describeEngine() }
+                    delay(Config.POLL_INTERVAL_MS)
+                }
+            }
+        }
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
@@ -90,7 +107,8 @@ class MainActivity : ComponentActivity() {
             }
             Button(onClick = { output = describeRoles() }) { Text("역할 보기") }
             Button(onClick = { output = describeRecentEvents() }) { Text("최근 이벤트") }
-            Button(onClick = { output = scheduleOverlayTest() }) { Text("오버레이 시험") }
+            Button(onClick = ::startWithTestLimit) { Text("한도 1분으로 시작") }
+            Text(engineOutput, style = MaterialTheme.typography.bodySmall)
             Text(output, style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -128,42 +146,46 @@ class MainActivity : ComponentActivity() {
         return "${TIME_FORMAT.format(event.time.atZone(ZoneId.systemDefault()))} ${event::class.simpleName}$pkg"
     }
 
-    private fun scheduleOverlayTest(): String {
-        if (!Permissions.canOverlay(this)) return "다른 앱 위에 표시가 꺼져 있다"
-        // 다른 앱으로 옮겨 가 이 화면이 사라져도 이어지도록 액티비티에 묶지 않는다.
+    /** 이미 정한 예외 앱과 기록은 두고 일일 한도만 바꾼다. */
+    private fun startWithTestLimit() {
         val app = applicationContext
-        Handler(Looper.getMainLooper()).postDelayed({ showOverlay(app) }, OVERLAY_DELAY.toMillis())
-        return "${OVERLAY_DELAY.seconds}초 뒤 ${OVERLAY_LENGTH.seconds}초 동안 덮는다. 다른 앱으로 간다."
+        lifecycleScope.launch {
+            DataStoreSettings(app).update { it.copy(onboarded = true, limit = LimitState(TEST_LIMIT, null)) }
+            LimitService.start(app)
+        }
+    }
+
+    /** 엔진의 값 옆에, 처음부터 다시 재생한 값을 보여 준다. 늦게 기록된 이벤트를 엔진이 놓쳤으면 둘이 다르다. */
+    private suspend fun describeEngine(): String {
+        val state = LimitService.state.value ?: return "EngineState: 없음"
+        val replayed = replayFromStart()
+        return listOf(
+            "사용 시간: 엔진 ${state.usage} / 다시 재생 ${replayed?.usage}",
+            "현재 앱: 엔진 ${state.foreground} / 다시 재생 ${replayed?.foreground}",
+            "사용일: ${state.day.key}",
+            "limit: ${state.limit}",
+            "remaining: ${state.remaining}",
+            "blocked: ${state.blocked}",
+            "cover: ${state.cover}",
+            "warningMinutes: ${state.warningMinutes}",
+            "measuring: ${state.measuring}",
+        ).joinToString("\n")
+    }
+
+    /** 사용 기록을 읽지 못하면 `null`이다. */
+    private suspend fun replayFromStart(): UsageSnapshot? {
+        val now = Instant.now()
+        val day = UsageDay.at(now, ZoneId.systemDefault())
+        val events = UsageEventSource(this).events(day.start - Config.STATE_LOOKBACK, now) ?: return null
+        val exempt = ExemptTimeline(DataStoreSettings(this).load().exemptChanges)
+        val replayer = UsageReplayer(day, exempt, AppClassifier(SystemRolesResolver(this).resolve()))
+        replayer.feed(events)
+        return replayer.snapshot(now)
     }
 
     private companion object {
+        val TEST_LIMIT: Duration = Duration.ofMinutes(1)
         val RECENT: Duration = Duration.ofMinutes(10)
-        val OVERLAY_DELAY: Duration = Duration.ofSeconds(5)
-        val OVERLAY_LENGTH: Duration = Duration.ofSeconds(10)
         val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
-
-        fun showOverlay(app: Context) {
-            val windows = app.getSystemService(WindowManager::class.java)
-            val view = TextView(app).apply {
-                text = "오버레이 시험"
-                textSize = 24f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.BLACK)
-            }
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                // 포커스를 받지 않아 뒤로 동작을 가로채지 않는다. 터치는 전체 화면이라 모두 받는다.
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.OPAQUE,
-            ).apply {
-                fitInsetsTypes = 0
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            }
-            windows.addView(view, params)
-            Handler(Looper.getMainLooper()).postDelayed({ windows.removeView(view) }, OVERLAY_LENGTH.toMillis())
-        }
     }
 }

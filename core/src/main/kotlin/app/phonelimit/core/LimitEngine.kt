@@ -1,14 +1,20 @@
+@file:UseContextualSerialization(Duration::class, Instant::class, LocalDate::class)
+
 package app.phonelimit.core
 
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseContextualSerialization
 
 /** 끝난 사용일 하나의 사용 시간. */
+@Serializable
 data class DayRecord(val key: LocalDate, val usage: Duration)
 
 /** 앱이 저장하는 값 전부. */
+@Serializable
 data class Persisted(
     val onboarded: Boolean = false,
     val limit: LimitState? = null,
@@ -40,6 +46,8 @@ data class EngineState(
     val warningMinutes: Int?,
     /** 거짓이면 사용 기록을 읽지 못해 [usage]가 지금 값이 아니다. */
     val measuring: Boolean,
+    /** 화면에 떠 있는 현재 앱. 화면이 꺼졌거나 잠겨 있거나 사용 기록을 읽지 못하면 `null`이다. */
+    val foreground: String?,
 )
 
 /** 지금 차단인지를 사용 기록과 저장된 설정으로 판단한다. */
@@ -103,6 +111,7 @@ class LimitEngine(
             ),
             warningMinutes = warning?.thresholdMinutes,
             measuring = snapshot != null,
+            foreground = snapshot?.foreground,
         )
     }
 

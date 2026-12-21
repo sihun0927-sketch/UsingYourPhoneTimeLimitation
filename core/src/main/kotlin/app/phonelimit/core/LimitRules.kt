@@ -1,12 +1,18 @@
+@file:UseContextualSerialization(Duration::class, Instant::class)
+
 package app.phonelimit.core
 
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseContextualSerialization
 
 /** 예약된 한도증가변경. */
+@Serializable
 data class PendingLimit(val value: Duration, val effectiveFrom: Instant)
 
+@Serializable
 data class LimitState(val current: Duration, val pending: PendingLimit?)
 
 /** 일일 한도의 설정 변경 규칙. */
