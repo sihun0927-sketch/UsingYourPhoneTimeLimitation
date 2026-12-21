@@ -71,6 +71,7 @@ PR 2를 앞에 둔 이유: "이 폰에서 사용 기록을 읽고 다른 앱을 
 | 전화 걸기 | [`13-home-screen.md`](13-home-screen.md) 12번 중 5번 | 최종 빌드에서 위와 같이 한다 |
 | 재부팅 | [`11-service-blocking.md`](11-service-blocking.md) 11번 | 차단 중에 재부팅하고 잠금을 푼 뒤, 앱을 열지 않고 상시 알림과 차단을 본다 |
 | 재부팅 | [`13-home-screen.md`](13-home-screen.md) 12번 중 11번 | 최종 빌드에서 위와 같이 한다 |
+| 재부팅 | [`11-service-blocking.md`](11-service-blocking.md) 17번 | 시계가 이틀 앞으로 옮겨진 채 재부팅하고 잠금을 푼다. 시계를 옮기고 되돌리는 것과 관찰은 에이전트 몫이다 |
 | 하룻밤 | [`11-service-blocking.md`](11-service-blocking.md) 14번 | 절전 설정을 기본값으로 둔 채 하룻밤 두고, 아침에 상시 알림이 있는지 본다 |
 | 다음 날 | [`13-home-screen.md`](13-home-screen.md) 10번 | 전날 변경을 예약해 둔 채, 다음 날 4시 이후에 첫 화면과 설정 화면을 본다 |
 
