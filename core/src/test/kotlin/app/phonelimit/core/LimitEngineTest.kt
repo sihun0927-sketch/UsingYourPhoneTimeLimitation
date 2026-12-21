@@ -258,6 +258,7 @@ class LimitEngineTest {
         assertFalse(state.measuring)
         assertFalse(state.blocked)
         assertEquals(hours(1), state.usage)
+        assertEquals(hours(2), state.remaining)
     }
 
     @Test
