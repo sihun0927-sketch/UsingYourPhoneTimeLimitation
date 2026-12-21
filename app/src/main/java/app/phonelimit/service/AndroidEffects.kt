@@ -3,6 +3,8 @@ package app.phonelimit.service
 import android.content.Context
 import app.phonelimit.core.Effects
 import app.phonelimit.core.EngineState
+import app.phonelimit.core.PermissionProblem
+import app.phonelimit.data.Permissions
 import java.time.Duration
 import java.time.Instant
 
@@ -26,7 +28,7 @@ class AndroidEffects(private val context: Context) : Effects {
 
     override fun hideOverlay() = overlay.hide()
 
-    override fun showPermissionGuide() = Notifications.permissionNeeded(context)
+    override fun showPermissionGuide(problem: PermissionProblem) = Notifications.permissionNeeded(context, problem)
 
     override fun hidePermissionGuide() = Notifications.cancelPermissionNeeded(context)
 

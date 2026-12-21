@@ -17,8 +17,8 @@ interface Effects {
     /** 차단 화면을 내린다. 올라가 있지 않아도 부른다. */
     fun hideOverlay()
 
-    /** 권한 안내를 띄운다. */
-    fun showPermissionGuide()
+    /** [problem]의 권한 안내를 띄운다. 다른 안내가 떠 있으면 바꾼다. */
+    fun showPermissionGuide(problem: PermissionProblem)
 
     /** 권한 안내를 거둔다. */
     fun hidePermissionGuide()

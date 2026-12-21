@@ -7,7 +7,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import app.phonelimit.core.EngineState
+import app.phonelimit.core.PermissionProblem
 import app.phonelimit.ui.MainActivity
+import app.phonelimit.ui.message
 import java.time.Duration
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -56,18 +58,22 @@ object Notifications {
         manager(c).notify(WARNING_ID, builder(c, WARNING_CHANNEL, text).setAutoCancel(true).build())
     }
 
-    fun permissionNeeded(c: Context) {
+    fun permissionNeeded(c: Context, problem: PermissionProblem) {
         val openApp = PendingIntent.getActivity(
             c,
             0,
             Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = builder(c, PERMISSION_CHANNEL, "측정이 멈췄습니다. 눌러서 권한을 다시 켜 주세요")
+        val notification = builder(c, PERMISSION_CHANNEL, permissionText(problem))
             .setContentIntent(openApp)
             .build()
         manager(c).notify(PERMISSION_ID, notification)
     }
+
+    /** 권한 안내 알림의 문구. */
+    internal fun permissionText(problem: PermissionProblem): String =
+        "${problem.message}. 눌러서 권한을 다시 켜 주세요"
 
     fun cancelPermissionNeeded(c: Context) = manager(c).cancel(PERMISSION_ID)
 

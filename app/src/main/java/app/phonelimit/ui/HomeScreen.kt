@@ -35,8 +35,9 @@ import androidx.compose.ui.unit.dp
 import app.phonelimit.core.Config
 import app.phonelimit.core.DayRecord
 import app.phonelimit.core.EngineState
+import app.phonelimit.core.PermissionProblem
+import app.phonelimit.data.Permissions
 import app.phonelimit.service.LimitService
-import app.phonelimit.service.Permissions
 import java.time.Duration
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -60,6 +61,14 @@ internal fun shownRemaining(remaining: Duration): Duration {
     return if (remaining > minutes) minutes.plusMinutes(1) else minutes
 }
 
+/** 꺼진 권한 때문에 무엇이 안 되는지. 첫 화면의 띠와 권한 안내 알림이 함께 쓴다. */
+internal val PermissionProblem.message: String
+    get() = when (this) {
+        PermissionProblem.USAGE_ACCESS -> "측정이 멈췄습니다"
+        PermissionProblem.OVERLAY -> "차단 화면을 띄울 수 없습니다"
+        PermissionProblem.NOTIFICATIONS -> "사전 경고를 보낼 수 없습니다"
+    }
+
 /** 첫 화면. 이번 사용일의 사용 시간과 남은 시간, 지난 사용일들의 기록을 보여 준다. */
 @Composable
 fun HomeScreen(state: AppState.Settings, permissions: PermissionStatus, openSettings: () -> Unit) {
@@ -68,7 +77,7 @@ fun HomeScreen(state: AppState.Settings, permissions: PermissionStatus, openSett
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        if (!permissions.requiredGranted) PermissionBanner(permissions)
+        permissions.problem?.let { PermissionBanner(it) }
         TodaySection(engine)
         HistorySection(state.pastDays, state.current.limit)
         OutlinedButton(onClick = openSettings, modifier = Modifier.fillMaxWidth()) { Text("설정") }
@@ -76,23 +85,23 @@ fun HomeScreen(state: AppState.Settings, permissions: PermissionStatus, openSett
 }
 
 @Composable
-private fun PermissionBanner(permissions: PermissionStatus) {
+private fun PermissionBanner(problem: PermissionProblem) {
     val context = LocalContext.current
     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("측정이 멈췄습니다", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Button(onClick = { context.startActivity(missingPermissionIntent(context, permissions)) }) {
+            Text(problem.message, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Button(onClick = { context.startActivity(permissionIntent(context, problem)) }) {
                 Text("권한 열기")
             }
         }
     }
 }
 
-/** 꺼져 있는 필수 권한 가운데 첫 번째의 설정 화면. */
-private fun missingPermissionIntent(context: Context, permissions: PermissionStatus): Intent = when {
-    !permissions.usageAccess -> Permissions.usageAccessIntent(context)
-    !permissions.overlay -> Permissions.overlayIntent(context)
-    else -> notificationSettingsIntent(context)
+/** 꺼진 권한을 켜는 설정 화면. */
+private fun permissionIntent(context: Context, problem: PermissionProblem): Intent = when (problem) {
+    PermissionProblem.USAGE_ACCESS -> Permissions.usageAccessIntent(context)
+    PermissionProblem.OVERLAY -> Permissions.overlayIntent(context)
+    PermissionProblem.NOTIFICATIONS -> notificationSettingsIntent(context)
 }
 
 @Composable

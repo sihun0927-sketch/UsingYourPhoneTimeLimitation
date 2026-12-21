@@ -1,0 +1,25 @@
+package app.phonelimit.core
+
+/** 필수 권한이 꺼져 생긴 문제. 여러 개가 꺼지면 먼저 적은 것이 앞선다. */
+enum class PermissionProblem {
+    /** 사용 정보 접근이 꺼져 측정이 멈췄다. */
+    USAGE_ACCESS,
+
+    /** 다른 앱 위에 표시가 꺼져 차단 화면을 띄울 수 없다. */
+    OVERLAY,
+
+    /** 알림이 꺼져 사전 경고를 보낼 수 없다. */
+    NOTIFICATIONS,
+
+    ;
+
+    companion object {
+        /** 켜져 있는 권한으로 문제를 고른다. 모두 켜져 있으면 `null`이다. */
+        fun of(usageAccess: Boolean, overlay: Boolean, notifications: Boolean): PermissionProblem? = when {
+            !usageAccess -> USAGE_ACCESS
+            !overlay -> OVERLAY
+            !notifications -> NOTIFICATIONS
+            else -> null
+        }
+    }
+}

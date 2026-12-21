@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.phonelimit.core.Config
 import app.phonelimit.core.CurrentSettings
+import app.phonelimit.core.PermissionProblem
 import app.phonelimit.core.Persisted
 import app.phonelimit.core.SettingsRepository
 import app.phonelimit.core.UsageDay
@@ -15,10 +16,10 @@ import app.phonelimit.core.suggestedLimit
 import app.phonelimit.data.AppInfo
 import app.phonelimit.data.DataStoreSettings
 import app.phonelimit.data.InstalledApps
+import app.phonelimit.data.Permissions
 import app.phonelimit.data.SystemRolesResolver
 import app.phonelimit.data.UsageEventSource
 import app.phonelimit.service.LimitService
-import app.phonelimit.service.Permissions
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -40,6 +41,9 @@ data class PermissionStatus(
 ) {
     /** 배터리 최적화 제외는 권할 뿐 필수가 아니다. */
     val requiredGranted get() = usageAccess && overlay && notifications
+
+    /** 첫 화면의 띠로 알릴 문제. 필수 권한이 모두 켜져 있으면 `null`이다. */
+    val problem: PermissionProblem? get() = PermissionProblem.of(usageAccess, overlay, notifications)
 }
 
 /** 예외 앱을 고를 목록. [alwaysExempt]는 보여 주기만 한다. */
