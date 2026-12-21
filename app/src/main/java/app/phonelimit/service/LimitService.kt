@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.IBinder
 import android.os.PowerManager
-import android.util.Log
 import app.phonelimit.core.Config
 import app.phonelimit.core.EngineState
 import app.phonelimit.core.LimitEngine
@@ -129,7 +128,6 @@ class LimitService : Service() {
             overlay.hide()
             return
         }
-        Log.d(TAG, "사용 시간 ${result.usage}, 현재 앱 ${result.foreground}")
 
         val canOverlay = Permissions.canOverlay(this)
         if (result.cover && canOverlay) overlay.show(result.day.end) else overlay.hide()
@@ -145,7 +143,6 @@ class LimitService : Service() {
     }
 
     companion object {
-        private const val TAG = "LimitService"
         private val mutableState = MutableStateFlow<EngineState?>(null)
 
         /** 마지막 판단. 아직 판단한 적이 없거나 첫 설정 전이면 `null`이다. */
