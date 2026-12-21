@@ -26,8 +26,7 @@ object PersistedJson { fun encode(p: Persisted): String; fun decode(s: String?):
 
 ```kotlin
 // PersistedJsonTest
-// 왕복: 모든 필드를 채운 Persisted(예약된 한도, 변경 2개, 기록 2개, fired {30}, firedDay, lastBlockedDay) → decode(encode(p)) == p
-//   firedDay와 lastBlockedDay는 날짜가 아니라 사용일의 시작 시각(Instant)이다
+// 왕복: 모든 필드를 채운 Persisted(예약된 한도, 변경 2개, 기록 2개, fired {30}, firedDay와 lastBlockedDay(둘 다 날짜가 아니라 사용일의 시작 시각, Instant)) → decode(encode(p)) == p
 // decode(null) == Persisted(); decode("깨진 문자열") == Persisted()
 ```
 
