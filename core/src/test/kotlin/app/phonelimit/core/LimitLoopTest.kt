@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -33,7 +34,8 @@ class LimitLoopTest {
         measuring = true,
         foreground = "game",
     )
-    private val warning = normal.copy(remaining = Duration.ofMinutes(30), warningMinutes = 30)
+    // 한도감소변경 직후에는 남은 시간이 시점보다 짧을 수 있다.
+    private val warning = normal.copy(remaining = Duration.ofMinutes(20), warningMinutes = 30)
     private val covering = normal.copy(remaining = Duration.ZERO, blocked = true, cover = true)
 
     private val screenOn = MutableStateFlow(true)
@@ -96,7 +98,7 @@ class LimitLoopTest {
         runCurrent()
         assertEquals(emptyList<String>(), effects.log)
         advanceTimeBy(10 * Config.POLL_INTERVAL_MS)
-        assertEquals(listOf("상시 알림 PT30M", "내리기", "사전 경고 PT30M", "안내 거두기", "내리기"), effects.log)
+        assertEquals(listOf("상시 알림 PT20M", "내리기", "사전 경고 PT20M", "안내 거두기", "내리기"), effects.log)
         assertEquals(warning, loop.state.value)
         assertEquals(1, judge.calls)
     }
@@ -106,9 +108,9 @@ class LimitLoopTest {
         start(FakeJudge(normal, warning, normal))
         assertEquals(emptyList<String>(), effects.warnings())
         nextJudgement()
-        assertEquals(listOf("사전 경고 PT30M"), effects.warnings())
+        assertEquals(listOf("사전 경고 PT20M"), effects.warnings())
         nextJudgement()
-        assertEquals(listOf("사전 경고 PT30M"), effects.warnings())
+        assertEquals(listOf("사전 경고 PT20M"), effects.warnings())
     }
 
     @Test
@@ -174,6 +176,43 @@ class LimitLoopTest {
     }
 
     @Test
+    fun `판단할 때마다 그때의 시각을 준다`() = runTest {
+        val judge = FakeJudge(normal)
+        val beforeFirst = Instant.now()
+        start(judge)
+        val afterFirst = Instant.now()
+        while (Instant.now() <= afterFirst) Thread.onSpinWait()
+        nextJudgement()
+        assertEquals(2, judge.times.size)
+        assertTrue(judge.times[0] in beforeFirst..afterFirst)
+        assertTrue(judge.times[1] in afterFirst..Instant.now())
+        assertTrue(judge.times[1] > afterFirst)
+    }
+
+    @Test
+    fun `덮어야 하는 동안 판단마다 차단 화면을 올리고 화면을 껐다 켜도 다시 올린다`() = runTest {
+        val show = "올리기 2026-12-20T19:00:00Z"
+        start(FakeJudge(covering))
+        nextJudgement()
+        assertEquals(listOf(show, show), effects.overlay())
+        screenOn.value = false
+        runCurrent()
+        screenOn.value = true
+        runCurrent()
+        assertEquals(listOf(show, show, "내리기", show), effects.overlay())
+    }
+
+    @Test
+    fun `권한이 모자란 채 화면을 껐다 켜도 권한 안내를 다시 띄우지 않는다`() = runTest {
+        start(FakeJudge(normal.copy(measuring = false)))
+        screenOn.value = false
+        runCurrent()
+        screenOn.value = true
+        runCurrent()
+        assertEquals(listOf("안내 띄우기"), effects.guides())
+    }
+
+    @Test
     fun `범위가 끝난 뒤에는 효과를 내지 않는다`() = runTest {
         val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
         val judge = FakeJudge(warning, takesMillis = 500)
@@ -218,16 +257,15 @@ class LimitLoopTest {
 
 /** 정해 둔 결과를 차례로 돌려주고, 다 쓰면 마지막 것을 되풀이한다. */
 private class FakeJudge(private vararg val results: EngineState?, private val takesMillis: Long = 0) {
-    var calls = 0
-        private set
+    val times = mutableListOf<Instant>()
+    val calls get() = times.size
     var maxRunning = 0
         private set
     private var running = 0
 
-    @Suppress("UNUSED_PARAMETER")
     suspend fun judge(now: Instant): EngineState? {
         val result = results[minOf(calls, results.lastIndex)]
-        calls++
+        times += now
         running++
         maxRunning = maxOf(maxRunning, running)
         try {
