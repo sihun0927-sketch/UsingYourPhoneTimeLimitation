@@ -1,8 +1,13 @@
+@file:UseContextualSerialization(Instant::class)
+
 package app.phonelimit.core
 
 import java.time.Instant
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseContextualSerialization
 
 /** [effectiveFrom]부터 예외 앱은 [exempt]다. 항상 예외인 앱은 넣지 않는다([SystemRoles.alwaysExempt]). */
+@Serializable
 data class ExemptChange(val effectiveFrom: Instant, val exempt: Set<String>)
 
 /** 시각별 예외 앱 집합. */

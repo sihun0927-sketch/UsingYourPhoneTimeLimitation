@@ -1,14 +1,20 @@
+@file:UseContextualSerialization(Duration::class, Instant::class, LocalDate::class)
+
 package app.phonelimit.core
 
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseContextualSerialization
 
 /** 끝난 사용일 하나의 사용 시간. */
+@Serializable
 data class DayRecord(val key: LocalDate, val usage: Duration)
 
 /** 앱이 저장하는 값 전부. */
+@Serializable
 data class Persisted(
     val onboarded: Boolean = false,
     val limit: LimitState? = null,
