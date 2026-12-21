@@ -19,6 +19,7 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -103,8 +105,13 @@ class LimitService : Service() {
 
     private suspend fun poll(engine: LimitEngine) {
         while (true) {
-            // 사용 기록을 읽는 일이 오래 걸릴 수 있어 메인 스레드에서 하지 않는다.
-            render(withContext(Dispatchers.Default) { engine.tick(Instant.now()) })
+            // tick은 낸 사전 경고를 저장하고 끝난다. 그 사이 화면이 꺼져도 결과를 버리지 않고 알림까지 마친다.
+            withContext(NonCancellable) {
+                // 사용 기록을 읽는 일이 오래 걸릴 수 있어 메인 스레드에서 하지 않는다.
+                val result = withContext(Dispatchers.Default) { engine.tick(Instant.now()) }
+                // 서비스가 끝난 뒤에 차단 화면이나 알림을 다시 띄우지 않는다.
+                if (scope.isActive) render(result)
+            }
             delay(Config.POLL_INTERVAL_MS)
         }
     }
