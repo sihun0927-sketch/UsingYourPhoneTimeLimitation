@@ -41,15 +41,16 @@ import app.phonelimit.service.Permissions
 /** 첫 설정. 권한 켜기, 예외 앱 고르기, 일일 한도 정하기를 차례로 거친다. */
 @Composable
 fun OnboardingScreen(model: AppViewModel) {
-    val draft = model.draft
-    BackHandler(enabled = draft.step != OnboardingStep.PERMISSIONS) {
-        model.goTo(OnboardingStep.entries[draft.step.ordinal - 1])
+    // 도중에 필수 권한이 꺼지면 다시 켤 때까지 권한 화면으로 돌아간다.
+    val step = if (model.permissions.requiredGranted) model.draft.step else OnboardingStep.PERMISSIONS
+    BackHandler(enabled = step != OnboardingStep.PERMISSIONS) {
+        model.goTo(OnboardingStep.entries[step.ordinal - 1])
     }
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        when (draft.step) {
+        when (step) {
             OnboardingStep.PERMISSIONS -> PermissionStep(model, Modifier.weight(1f))
             OnboardingStep.EXEMPT_APPS -> ExemptStep(model, Modifier.weight(1f))
             OnboardingStep.LIMIT -> LimitStep(model, Modifier.weight(1f))

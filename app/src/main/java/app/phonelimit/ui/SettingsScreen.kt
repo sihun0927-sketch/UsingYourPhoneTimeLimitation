@@ -18,7 +18,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,7 +74,7 @@ fun SettingsScreen(state: AppState.Settings, model: AppViewModel) {
 @Composable
 private fun LimitSection(state: AppState.Settings, nextDay: String, model: AppViewModel) {
     val saved = state.pendingLimit?.value ?: state.limit
-    var requested by remember(state.limit, state.pendingLimit) { mutableStateOf(saved) }
+    var requested by rememberSaveable(state.limit, state.pendingLimit) { mutableStateOf(saved) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("일일 한도")
@@ -83,7 +82,7 @@ private fun LimitSection(state: AppState.Settings, nextDay: String, model: AppVi
         state.pendingLimit?.let { pending ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${formatDayAndTime(pending.effectiveFrom)}부터 ${formatDuration(pending.value)}",
+                    "${formatDayAndTime(pending.effectiveFrom, state.today)}부터 ${formatDuration(pending.value)}",
                     Modifier.weight(1f),
                 )
                 TextButton(onClick = model::cancelPendingLimit) { Text("예약 취소") }
@@ -92,6 +91,7 @@ private fun LimitSection(state: AppState.Settings, nextDay: String, model: AppVi
         LimitStepper(requested) { requested = it }
         if (requested > state.limit) Text(nextDay)
         if (requested < state.limit) Text("바로 적용됩니다. 다시 늘리면 다음 사용일부터 적용됩니다.")
+        if (requested <= state.limit && state.pendingLimit != null) Text("예약된 변경은 취소됩니다.")
         Button(
             onClick = { model.changeLimit(requested) },
             enabled = requested != saved,
@@ -135,9 +135,8 @@ internal fun AppRow(label: String, modifier: Modifier = Modifier, trailing: @Com
 internal fun formatDuration(d: Duration): String = "${d.toHours()}시간 ${d.toMinutesPart()}분"
 
 /** 예약은 다음 사용일의 시작에 적용되므로 오늘 아니면 내일이다. */
-private fun formatDayAndTime(t: Instant): String {
-    val zone = ZoneId.systemDefault()
-    val day = if (t.atZone(zone).toLocalDate() == LocalDate.now(zone)) "오늘" else "내일"
+private fun formatDayAndTime(t: Instant, today: LocalDate): String {
+    val day = if (t.atZone(ZoneId.systemDefault()).toLocalDate() == today) "오늘" else "내일"
     return "$day ${formatTime(t)}"
 }
 

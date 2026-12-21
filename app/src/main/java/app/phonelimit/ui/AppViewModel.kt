@@ -24,6 +24,7 @@ import app.phonelimit.service.LimitService
 import app.phonelimit.service.Permissions
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +74,8 @@ sealed interface AppState {
         val pendingExempt: Set<String>,
         /** 다음 사용일의 시작 시각. */
         val nextDayStart: Instant,
+        /** 오늘 날짜. 예약이 적용되는 날이 오늘인지 내일인지 보여 주는 데 쓴다. */
+        val today: LocalDate,
     ) : AppState
 }
 
@@ -144,11 +147,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 UsageEventSource(getApplication()).approxDailyAverage(Config.HISTORY_DAYS)
             }
             val suggested = suggestedLimit(average)
-            draft = draft.copy(average = average, suggested = suggested, limit = suggested)
+            // 뒤로 갔다 다시 들어오면 계산이 겹칠 수 있다. 그사이 조절한 값을 덮지 않는다.
+            if (draft.limit == null) draft = draft.copy(average = average, suggested = suggested, limit = suggested)
         }
     }
 
     private fun describe(saved: Persisted, now: Instant): AppState {
+        val zone = ZoneId.systemDefault()
         val limit = saved.limit?.let { LimitRules.resolve(it, now) }
         if (!saved.onboarded || limit == null) return AppState.Onboarding
         return AppState.Settings(
@@ -156,7 +161,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             pendingLimit = limit.pending,
             exempt = ExemptTimeline(saved.exemptChanges).at(now),
             pendingExempt = ExemptRules.pendingAdds(saved.exemptChanges, now),
-            nextDayStart = UsageDay.at(now, ZoneId.systemDefault()).end,
+            nextDayStart = UsageDay.at(now, zone).end,
+            today = now.atZone(zone).toLocalDate(),
         )
     }
 
