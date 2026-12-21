@@ -12,7 +12,7 @@ $ToolsArchive = 'commandlinetools-win-17093898_latest.zip'
 $ToolsSha1 = '967ec3b35648fec8bb5720e2745b04073767a1ce'
 
 # 플랫폼과 빌드 도구는 경로가 버전을 정한다. platform-tools는 저장소에 최신 버전 하나만 있어 버전을 고정할 수 없다.
-$SdkPackages = @('platform-tools', 'platforms/android-37.0', 'build-tools/37.0.0')
+$SdkPackages = @('platform-tools', 'platforms/android-37.2', 'build-tools/37.0.0')
 # ---------------------
 
 $RepositoryUrl = 'https://dl.google.com/android/repository'
