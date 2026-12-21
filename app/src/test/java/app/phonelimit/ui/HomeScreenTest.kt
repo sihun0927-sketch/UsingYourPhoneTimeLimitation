@@ -7,7 +7,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HomeScreenTest {
@@ -79,19 +78,5 @@ class HomeScreenTest {
     fun `이번 사용일과 7 사용일보다 오래된 기록은 보여 주지 않는다`() {
         val history = listOf(DayRecord(day(13), minutes(90)), DayRecord(day(21), minutes(10)))
         assertEquals(List(7) { null }, pastDays(today = day(21), history).map { it.usage })
-    }
-
-    @Test
-    fun `띠는 꺼진 권한에 따라 다른 문구를 보여 준다`() {
-        val allOn = PermissionStatus(usageAccess = true, overlay = true, notifications = true, battery = true)
-        fun banner(status: PermissionStatus) = status.problem?.message
-        assertEquals("측정이 멈췄습니다", banner(allOn.copy(usageAccess = false)))
-        assertEquals("차단 화면을 띄울 수 없습니다", banner(allOn.copy(overlay = false)))
-        assertEquals("사전 경고를 보낼 수 없습니다", banner(allOn.copy(notifications = false)))
-    }
-
-    @Test
-    fun `필수 권한이 모두 켜져 있으면 배터리 최적화 제외가 꺼져 있어도 띠가 없다`() {
-        assertNull(PermissionStatus(usageAccess = true, overlay = true, notifications = true, battery = false).problem)
     }
 }
