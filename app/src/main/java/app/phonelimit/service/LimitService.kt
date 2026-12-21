@@ -48,6 +48,8 @@ class LimitService : Service() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            // 설치된 앱으로 기본 전화 앱이나 홈 앱만 바꾸면 패키지 변경이 오지 않으므로 화면이 켜질 때도 다시 알아낸다.
+            if (intent.action == Intent.ACTION_SCREEN_ON) roles = resolver.resolve()
             screenOn.value = intent.action != Intent.ACTION_SCREEN_OFF
         }
     }
