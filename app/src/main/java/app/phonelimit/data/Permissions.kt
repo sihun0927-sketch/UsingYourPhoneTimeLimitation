@@ -1,4 +1,4 @@
-package app.phonelimit.service
+package app.phonelimit.data
 
 import android.Manifest
 import android.annotation.SuppressLint

@@ -12,7 +12,6 @@ import app.phonelimit.core.KeyguardShown
 import app.phonelimit.core.ScreenOff
 import app.phonelimit.core.ScreenOn
 import app.phonelimit.core.UsageEvent
-import app.phonelimit.service.Permissions
 import java.time.Duration
 import java.time.Instant
 

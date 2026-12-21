@@ -31,8 +31,11 @@ class LimitLoop(
     /** 마지막 판단. */
     val state: StateFlow<EngineState?> = mutableState.asStateFlow()
 
-    /** 권한이 모자란 상태인지. 아직 확인하지 않았으면 `null`이다. */
-    private var permissionMissing: Boolean? = null
+    /** 권한을 한 번이라도 확인했는지. */
+    private var permissionChecked = false
+
+    /** 마지막으로 확인한 권한의 문제. 없으면 `null`이다. */
+    private var permissionProblem: PermissionProblem? = null
 
     fun start(screenOn: Flow<Boolean>) {
         scope.launch {
@@ -64,13 +67,21 @@ class LimitLoop(
         val canOverlay = effects.canOverlay()
         if (result.cover && canOverlay) effects.showOverlay(result.day.end) else effects.hideOverlay()
         if (result.warningMinutes != null) effects.warn(result.remaining)
-        guidePermission(missing = !result.measuring || !canOverlay)
+        guidePermission(
+            PermissionProblem.of(
+                usageAccess = result.measuring,
+                overlay = canOverlay,
+                // 알림이 꺼져 있으면 권한 안내도 보낼 수 없어, 여기서는 따지지 않는다.
+                notifications = true,
+            ),
+        )
     }
 
-    /** 권한이 꺼진 순간 한 번만 안내하고, 돌아오면 거둔다. */
-    private fun guidePermission(missing: Boolean) {
-        if (missing == permissionMissing) return
-        if (missing) effects.showPermissionGuide() else effects.hidePermissionGuide()
-        permissionMissing = missing
+    /** 문제의 종류가 바뀐 순간 한 번만 안내하고, 문제가 없어지면 거둔다. */
+    private fun guidePermission(problem: PermissionProblem?) {
+        if (permissionChecked && problem == permissionProblem) return
+        if (problem != null) effects.showPermissionGuide(problem) else effects.hidePermissionGuide()
+        permissionChecked = true
+        permissionProblem = problem
     }
 }

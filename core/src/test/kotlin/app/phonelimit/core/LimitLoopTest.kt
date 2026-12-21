@@ -136,12 +136,12 @@ class LimitLoopTest {
         // 앞서 떠 있던 안내가 남아 있을 수 있어 첫 판단에서도 거둔다.
         assertEquals(listOf("안내 거두기"), effects.guides())
         nextJudgement()
-        assertEquals(listOf("안내 거두기", "안내 띄우기"), effects.guides())
+        assertEquals(listOf("안내 거두기", "안내 띄우기 USAGE_ACCESS"), effects.guides())
         nextJudgement()
-        assertEquals(listOf("안내 거두기", "안내 띄우기"), effects.guides())
+        assertEquals(listOf("안내 거두기", "안내 띄우기 USAGE_ACCESS"), effects.guides())
         nextJudgement()
         nextJudgement()
-        assertEquals(listOf("안내 거두기", "안내 띄우기", "안내 거두기"), effects.guides())
+        assertEquals(listOf("안내 거두기", "안내 띄우기 USAGE_ACCESS", "안내 거두기"), effects.guides())
     }
 
     @Test
@@ -149,11 +149,29 @@ class LimitLoopTest {
         effects.canOverlay = false
         start(FakeJudge(normal))
         nextJudgement()
-        assertEquals(listOf("안내 띄우기"), effects.guides())
+        assertEquals(listOf("안내 띄우기 OVERLAY"), effects.guides())
         effects.canOverlay = true
         nextJudgement()
         nextJudgement()
-        assertEquals(listOf("안내 띄우기", "안내 거두기"), effects.guides())
+        assertEquals(listOf("안내 띄우기 OVERLAY", "안내 거두기"), effects.guides())
+    }
+
+    @Test
+    fun `문제의 종류가 바뀌면 권한 안내를 거두지 않고 한 번 다시 띄운다`() = runTest {
+        val stopped = normal.copy(measuring = false)
+        effects.canOverlay = false
+        // 두 권한이 꺼져 있다가 사용 정보 접근만 돌아오고, 다시 꺼진다.
+        start(FakeJudge(stopped, normal, normal, stopped, stopped))
+        assertEquals(listOf("안내 띄우기 USAGE_ACCESS"), effects.guides())
+        nextJudgement()
+        nextJudgement()
+        assertEquals(listOf("안내 띄우기 USAGE_ACCESS", "안내 띄우기 OVERLAY"), effects.guides())
+        nextJudgement()
+        nextJudgement()
+        assertEquals(
+            listOf("안내 띄우기 USAGE_ACCESS", "안내 띄우기 OVERLAY", "안내 띄우기 USAGE_ACCESS"),
+            effects.guides(),
+        )
     }
 
     @Test
@@ -209,7 +227,7 @@ class LimitLoopTest {
         runCurrent()
         screenOn.value = true
         runCurrent()
-        assertEquals(listOf("안내 띄우기"), effects.guides())
+        assertEquals(listOf("안내 띄우기 USAGE_ACCESS"), effects.guides())
     }
 
     @Test
@@ -306,7 +324,7 @@ private class RecordingEffects : Effects {
     override fun warn(remaining: Duration) = record("사전 경고 $remaining")
     override fun showOverlay(resetAt: Instant) = record("올리기 $resetAt")
     override fun hideOverlay() = record("내리기")
-    override fun showPermissionGuide() = record("안내 띄우기")
+    override fun showPermissionGuide(problem: PermissionProblem) = record("안내 띄우기 $problem")
     override fun hidePermissionGuide() = record("안내 거두기")
     override fun canOverlay(): Boolean = canOverlay
 
