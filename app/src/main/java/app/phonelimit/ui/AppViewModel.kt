@@ -39,11 +39,10 @@ data class PermissionStatus(
     val notifications: Boolean,
     val battery: Boolean,
 ) {
-    /** 배터리 최적화 제외는 권할 뿐 필수가 아니다. */
-    val requiredGranted get() = usageAccess && overlay && notifications
-
-    /** 첫 화면의 띠로 알릴 문제. 필수 권한이 모두 켜져 있으면 `null`이다. */
+    /** 필수 권한이 꺼져 생긴 문제. 모두 켜져 있으면 `null`이다. 배터리 최적화 제외는 권할 뿐 필수가 아니다. */
     val problem: PermissionProblem? get() = PermissionProblem.of(usageAccess, overlay, notifications)
+
+    val requiredGranted get() = problem == null
 }
 
 /** 예외 앱을 고를 목록. [alwaysExempt]는 보여 주기만 한다. */
