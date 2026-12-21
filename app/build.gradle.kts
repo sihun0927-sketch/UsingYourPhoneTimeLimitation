@@ -41,7 +41,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 // 인터넷 권한 검사. 라이브러리가 끌고 들어온 권한도 잡도록 소스가 아니라 병합된 매니페스트를 본다.

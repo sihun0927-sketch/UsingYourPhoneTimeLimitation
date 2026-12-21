@@ -83,7 +83,8 @@ class LimitEngine(
             }
             saved = store.load()
         }
-        val limit = saved.limit?.current ?: return null
+        val settings = SettingsRepository.current(saved, now, zone) ?: return null
+        val limit = settings.limit
 
         val snapshot = read(day, saved.exemptChanges, roles, now)
         if (snapshot != null) lastUsage = snapshot.usage
@@ -106,7 +107,7 @@ class LimitEngine(
             cover = BlockRules.shouldCover(
                 blocked,
                 snapshot?.foreground,
-                ExemptTimeline(saved.exemptChanges).at(now),
+                settings.exempt,
                 AppClassifier(roles),
             ),
             warningMinutes = warning?.thresholdMinutes,

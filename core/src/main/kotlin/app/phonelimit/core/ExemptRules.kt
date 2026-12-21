@@ -4,7 +4,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /** 예외 앱의 설정 변경 규칙. 돌려주는 목록은 적용 시각 순서이고, 한 시각에 변경은 하나다. */
-object ExemptRules {
+internal object ExemptRules {
     /** 예외추가변경. 다음 사용일부터 [pkg]를 예외 앱으로 한다. */
     fun add(changes: List<ExemptChange>, pkg: String, now: Instant, zone: ZoneId): List<ExemptChange> =
         updateFrom(changes, UsageDay.at(now, zone).end) { it + pkg }

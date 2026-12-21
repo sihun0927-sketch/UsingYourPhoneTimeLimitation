@@ -11,7 +11,7 @@ import kotlinx.serialization.UseContextualSerialization
 data class ExemptChange(val effectiveFrom: Instant, val exempt: Set<String>)
 
 /** 시각별 예외 앱 집합. */
-class ExemptTimeline(val changes: List<ExemptChange>) {
+internal class ExemptTimeline(val changes: List<ExemptChange>) {
     fun at(t: Instant): Set<String> =
         changes.filter { it.effectiveFrom <= t }.maxByOrNull { it.effectiveFrom }?.exempt.orEmpty()
 

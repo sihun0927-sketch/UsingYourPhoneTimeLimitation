@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.phonelimit.core.Config
+import app.phonelimit.core.LimitChange
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -36,7 +37,7 @@ fun SettingsScreen(state: AppState.Settings, model: AppViewModel) {
     var adding by rememberSaveable { mutableStateOf(false) }
     val apps = model.apps
     val selectable = apps?.selectable.orEmpty()
-    val nextDay = "다음 사용일(${formatTime(state.nextDayStart)})부터 적용됩니다"
+    val nextDay = "다음 사용일(${formatTime(state.current.nextDayStart)})부터 적용됩니다"
 
     LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
         item { LimitSection(state, nextDay, model) }
@@ -45,10 +46,10 @@ fun SettingsScreen(state: AppState.Settings, model: AppViewModel) {
             Text("빼면 바로 적용됩니다. 다시 추가하면 다음 사용일부터 적용됩니다.")
         }
         items(apps?.alwaysExempt.orEmpty(), key = { it.pkg }) { AppRow(it.label) { Text("항상 예외") } }
-        items(selectable.filter { it.pkg in state.exempt }, key = { it.pkg }) { app ->
+        items(selectable.filter { it.pkg in state.current.exempt }, key = { it.pkg }) { app ->
             AppRow(app.label) { TextButton(onClick = { model.removeExempt(app.pkg) }) { Text("빼기") } }
         }
-        items(selectable.filter { it.pkg in state.pendingExempt }, key = { it.pkg }) { app ->
+        items(selectable.filter { it.pkg in state.current.pendingExempt }, key = { it.pkg }) { app ->
             AppRow(app.label) {
                 Text("다음 사용일부터")
                 TextButton(onClick = { model.cancelPendingExempt(app.pkg) }) { Text("취소") }
@@ -62,7 +63,7 @@ fun SettingsScreen(state: AppState.Settings, model: AppViewModel) {
         }
         if (adding) {
             items(
-                selectable.filter { it.pkg !in state.exempt && it.pkg !in state.pendingExempt },
+                selectable.filter { it.pkg !in state.current.exempt && it.pkg !in state.current.pendingExempt },
                 key = { it.pkg },
             ) { app ->
                 AppRow(app.label) { TextButton(onClick = { model.addExempt(app.pkg) }) { Text("추가") } }
@@ -73,13 +74,14 @@ fun SettingsScreen(state: AppState.Settings, model: AppViewModel) {
 
 @Composable
 private fun LimitSection(state: AppState.Settings, nextDay: String, model: AppViewModel) {
-    val saved = state.pendingLimit?.value ?: state.limit
-    var requested by rememberSaveable(state.limit, state.pendingLimit) { mutableStateOf(saved) }
+    val current = state.current
+    val saved = current.pendingLimit?.value ?: current.limit
+    var requested by rememberSaveable(current.limit, current.pendingLimit) { mutableStateOf(saved) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("일일 한도")
-        Text("지금 ${formatDuration(state.limit)}", style = MaterialTheme.typography.titleLarge)
-        state.pendingLimit?.let { pending ->
+        Text("지금 ${formatDuration(current.limit)}", style = MaterialTheme.typography.titleLarge)
+        current.pendingLimit?.let { pending ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${formatDayAndTime(pending.effectiveFrom, state.today)}부터 ${formatDuration(pending.value)}",
@@ -89,9 +91,10 @@ private fun LimitSection(state: AppState.Settings, nextDay: String, model: AppVi
             }
         }
         LimitStepper(requested) { requested = it }
-        if (requested > state.limit) Text(nextDay)
-        if (requested < state.limit) Text("바로 적용됩니다. 다시 늘리면 다음 사용일부터 적용됩니다.")
-        if (requested <= state.limit && state.pendingLimit != null) Text("예약된 변경은 취소됩니다.")
+        val change = current.limitChange(requested)
+        if (change == LimitChange.FROM_NEXT_DAY) Text(nextDay)
+        if (change == LimitChange.IMMEDIATE) Text("바로 적용됩니다. 다시 늘리면 다음 사용일부터 적용됩니다.")
+        if (change != LimitChange.FROM_NEXT_DAY && current.pendingLimit != null) Text("예약된 변경은 취소됩니다.")
         Button(
             onClick = { model.changeLimit(requested) },
             enabled = requested != saved,

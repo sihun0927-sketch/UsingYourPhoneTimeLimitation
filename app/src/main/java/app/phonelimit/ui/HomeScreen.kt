@@ -70,7 +70,7 @@ fun HomeScreen(state: AppState.Settings, permissions: PermissionStatus, openSett
     ) {
         if (!permissions.requiredGranted) PermissionBanner(permissions)
         TodaySection(engine)
-        HistorySection(state.pastDays, state.limit)
+        HistorySection(state.pastDays, state.current.limit)
         OutlinedButton(onClick = openSettings, modifier = Modifier.fillMaxWidth()) { Text("설정") }
     }
 }

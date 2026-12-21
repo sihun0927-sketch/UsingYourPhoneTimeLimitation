@@ -7,7 +7,7 @@ import java.time.Instant
 data class UsageSnapshot(val usage: Duration, val foreground: String?)
 
 /** 사용 기록 이벤트를 재생해 [day]의 사용 시간을 구한다. */
-class UsageReplayer(
+internal class UsageReplayer(
     private val day: UsageDay,
     private val exempt: ExemptTimeline,
     private val classifier: AppClassifier,
