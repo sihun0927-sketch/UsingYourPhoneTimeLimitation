@@ -258,6 +258,7 @@ class LimitEngineTest {
         assertFalse(state.measuring)
         assertFalse(state.blocked)
         assertEquals(hours(1), state.usage)
+        assertEquals(hours(2), state.remaining)
     }
 
     @Test
@@ -267,10 +268,37 @@ class LimitEngineTest {
         assertFalse(blocked.measuring)
         assertTrue(blocked.blocked)
         assertEquals(hours(3), blocked.usage)
+        assertEquals(Duration.ZERO, blocked.remaining)
+    }
 
-        val notBlocked = engine(FakeStore(setUp.copy(lastBlockedDay = t("04:00", date = 19)))).state(t("12:00"))
-        assertFalse(notBlocked.blocked)
-        assertEquals(Duration.ZERO, notBlocked.usage)
+    @Test
+    fun `읽지 못한 채 엔진을 새로 만들면 사용 시간을 모르고 다시 읽으면 안다`() = runTest {
+        source.denied = true
+        val engine = engine(FakeStore(setUp.copy(lastBlockedDay = t("04:00", date = 19))))
+        open("game", t("09:00"))
+        val unknown = engine.state(t("10:00"))
+        assertFalse(unknown.measuring)
+        assertFalse(unknown.blocked)
+        assertNull(unknown.usage)
+        assertNull(unknown.remaining)
+
+        source.denied = false
+        val known = engine.state(t("10:30"))
+        assertEquals(minutes(90), known.usage)
+        assertEquals(minutes(90), known.remaining)
+    }
+
+    @Test
+    fun `사용 시간을 모르는 동안에는 사전 경고를 내지 않고 알게 되면 낸다`() = runTest {
+        source.denied = true
+        val store = FakeStore(setUp.copy(limit = LimitState(minutes(30), null)))
+        val engine = engine(store)
+        open("game", t("09:00"))
+        assertNull(engine.state(t("09:01")).warningMinutes)
+        assertEquals(emptySet<Int>(), store.saved.firedWarnings)
+
+        source.denied = false
+        assertEquals(30, engine.state(t("09:02")).warningMinutes)
     }
 
     @Test
@@ -283,7 +311,8 @@ class LimitEngineTest {
         val state = engine.state(t("04:00", date = 21))
         assertFalse(state.measuring)
         assertFalse(state.blocked)
-        assertEquals(Duration.ZERO, state.usage)
+        assertNull(state.usage)
+        assertNull(state.remaining)
         assertTrue(store.saved.history.none { it.key == today })
     }
 

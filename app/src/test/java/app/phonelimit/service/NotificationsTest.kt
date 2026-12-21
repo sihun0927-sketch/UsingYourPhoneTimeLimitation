@@ -14,15 +14,15 @@ class NotificationsTest {
     private val newYork = ZoneId.of("America/New_York")
     private val limit = Duration.ofHours(3)
 
-    private fun state(remaining: Duration, blocked: Boolean = false) = EngineState(
+    private fun state(remaining: Duration?, blocked: Boolean = false, measuring: Boolean = true) = EngineState(
         day = UsageDay.at(Instant.parse("2026-12-20T06:00:00Z"), kst), // 12-21 04:00 KST에 끝난다
-        usage = limit - remaining,
+        usage = remaining?.let { limit - it },
         limit = limit,
         remaining = remaining,
         blocked = blocked,
         cover = false,
         warningMinutes = null,
-        measuring = true,
+        measuring = measuring,
         foreground = null,
     )
 
@@ -43,6 +43,20 @@ class NotificationsTest {
         val blocked = state(Duration.ZERO, blocked = true)
         assertEquals("차단 중 · 04:00에 풀립니다", Notifications.ongoingText(blocked, kst))
         assertEquals("차단 중 · 14:00에 풀립니다", Notifications.ongoingText(blocked, newYork))
+    }
+
+    @Test
+    fun `상시 알림은 측정하지 못해도 마지막으로 계산한 남은 사용 시간과 차단을 측정 중일 때처럼 알린다`() {
+        val lastKnown = state(Duration.ofMinutes(90), measuring = false)
+        assertEquals("남은 사용 시간 1시간 30분", Notifications.ongoingText(lastKnown, kst))
+        val blocked = state(Duration.ZERO, blocked = true, measuring = false)
+        assertEquals("차단 중 · 04:00에 풀립니다", Notifications.ongoingText(blocked, kst))
+    }
+
+    @Test
+    fun `상시 알림은 사용 시간을 모르면 알 수 없다고 알린다`() {
+        val unknown = state(remaining = null, measuring = false)
+        assertEquals("사용 시간을 알 수 없습니다", Notifications.ongoingText(unknown, kst))
     }
 
     @Test
