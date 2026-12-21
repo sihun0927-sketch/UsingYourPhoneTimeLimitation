@@ -6,8 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.phonelimit.core.AppClassifier
 import app.phonelimit.core.Config
 import app.phonelimit.core.CurrentSettings
+import app.phonelimit.core.ExemptListing
 import app.phonelimit.core.Persisted
 import app.phonelimit.core.SettingsRepository
 import app.phonelimit.core.UsageDay
@@ -46,7 +48,15 @@ data class OnboardingDraft(
     val suggested: Duration? = null,
     /** 일일 한도. 제안값을 아직 구하지 않았으면 `null`이다. */
     val limit: Duration? = null,
-)
+) {
+    /** 지금 보여 줄 단계. 도중에 필수 권한이 꺼지면 다시 켤 때까지 권한 단계로 돌아간다. */
+    fun shownStep(requiredGranted: Boolean): OnboardingStep =
+        if (requiredGranted) step else OnboardingStep.PERMISSIONS
+
+    /** 뒤로 가면 보여 줄 앞 단계. 권한 단계이면 `null`이다. */
+    fun previousStep(requiredGranted: Boolean): OnboardingStep? =
+        OnboardingStep.entries.getOrNull(shownStep(requiredGranted).ordinal - 1)
+}
 
 /** 화면이 그리는 상태. */
 sealed interface AppState {
@@ -87,7 +97,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         resumedAt.value = Instant.now()
         permissions = Permissions.status(getApplication())
         // 강제 종료된 뒤 앱을 열면 여기서 서비스가 돌아온다.
-        viewModelScope.launch { if (store.load().onboarded) LimitService.start(getApplication()) }
+        viewModelScope.launch { if (store.load().onboardingCompleted()) LimitService.start(getApplication()) }
         viewModelScope.launch { apps = withContext(Dispatchers.Default) { readApps() } }
     }
 
@@ -147,12 +157,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    /** 홈 화면은 예외 앱으로 고를 수 없다. 차단 중에도 열리지만 사용 시간에는 센다. */
     private fun readApps(): AppChoices {
-        val roles = SystemRolesResolver(getApplication()).resolve()
-        val (always, selectable) = InstalledApps(getApplication())
-            .launchable(excluding = roles.home + roles.uncounted)
-            .partition { it.pkg in roles.alwaysExempt }
-        return AppChoices(always, selectable)
+        val classifier = AppClassifier(SystemRolesResolver(getApplication()).resolve())
+        val listed = InstalledApps(getApplication()).launchable().groupBy { classifier.exemptListing(it.pkg) }
+        return AppChoices(
+            alwaysExempt = listed[ExemptListing.ALWAYS_EXEMPT].orEmpty(),
+            selectable = listed[ExemptListing.SELECTABLE].orEmpty(),
+        )
     }
 }

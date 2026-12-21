@@ -15,7 +15,7 @@ class BootReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
-                if (DataStoreSettings(context).load().onboarded) LimitService.start(context)
+                if (DataStoreSettings(context).load().onboardingCompleted()) LimitService.start(context)
             } finally {
                 pending.finish()
             }

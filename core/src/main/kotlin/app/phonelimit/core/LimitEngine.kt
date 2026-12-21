@@ -27,7 +27,10 @@ data class Persisted(
     val firedDay: Instant? = null,
     /** 마지막으로 차단된 사용일의 시작 시각. */
     val lastBlockedDay: Instant? = null,
-)
+) {
+    /** 첫 설정을 마쳤는가. 마치기 전에는 측정도 차단도 하지 않는다. */
+    fun onboardingCompleted(): Boolean = onboarded && limit != null
+}
 
 interface SettingsStore {
     suspend fun load(): Persisted
@@ -71,7 +74,7 @@ class LimitEngine(
     /** 첫 설정 전이면 `null`이다. */
     suspend fun tick(now: Instant): EngineState? {
         var saved = store.load()
-        if (!saved.onboarded || saved.limit == null) return null
+        if (!saved.onboardingCompleted()) return null
 
         val zone = zone()
         val roles = roles()

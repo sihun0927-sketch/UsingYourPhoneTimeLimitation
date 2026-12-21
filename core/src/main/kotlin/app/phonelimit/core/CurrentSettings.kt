@@ -16,7 +16,10 @@ data class CurrentSettings(
     /** 다음 사용일의 시작 시각. */
     val nextDayStart: Instant,
 ) {
+    /** 일일 한도 조절 칸의 처음 값. 예약이 있으면 예약된 값이다. */
+    val initialRequest: Duration get() = pendingLimit?.value ?: limit
+
     /** 일일 한도로 [requested]를 요청하면 무엇이 되는가. */
-    fun limitChange(requested: Duration): LimitChange =
-        LimitRules.classify(LimitState(limit, pendingLimit), requested)
+    fun limitChange(requested: Duration): LimitPreview =
+        LimitRules.preview(LimitState(limit, pendingLimit), requested)
 }

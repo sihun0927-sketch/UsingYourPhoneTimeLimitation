@@ -15,6 +15,8 @@ class CurrentSettingsTest {
 
     private fun hours(n: Long) = Duration.ofHours(n)
 
+    private fun minutes(n: Long) = Duration.ofMinutes(n)
+
     /** 일일 한도 4시간과 예외 앱 bank를 다음 사용일로 예약한 상태. */
     private val reserved = Persisted(
         onboarded = true,
@@ -56,5 +58,33 @@ class CurrentSettingsTest {
         assertNull(current(Persisted()))
         assertNull(current(reserved.copy(onboarded = false)))
         assertNull(current(reserved.copy(limit = null)))
+    }
+
+    /** 일일 한도 3시간에 예약이 없는 상태. */
+    private val notReserved = reserved.copy(limit = LimitState(hours(3), null))
+
+    private fun checkPreview(saved: Persisted, requested: Duration, change: LimitChange, cancelsPending: Boolean) =
+        assertEquals(LimitPreview(change, cancelsPending), current(saved)?.limitChange(requested))
+
+    @Test
+    fun `예약이 있으면 줄이거나 지금 값으로 되돌릴 때만 예약이 취소된다`() {
+        checkPreview(reserved, hours(5), LimitChange.FROM_NEXT_DAY, cancelsPending = false)
+        checkPreview(reserved, minutes(210), LimitChange.FROM_NEXT_DAY, cancelsPending = false)
+        checkPreview(reserved, hours(2), LimitChange.IMMEDIATE, cancelsPending = true)
+        checkPreview(reserved, hours(3), LimitChange.CANCEL_PENDING_ONLY, cancelsPending = true)
+        checkPreview(reserved, hours(4), LimitChange.NONE, cancelsPending = false)
+    }
+
+    @Test
+    fun `예약이 없으면 취소될 예약도 없다`() {
+        checkPreview(notReserved, hours(4), LimitChange.FROM_NEXT_DAY, cancelsPending = false)
+        checkPreview(notReserved, hours(2), LimitChange.IMMEDIATE, cancelsPending = false)
+        checkPreview(notReserved, hours(3), LimitChange.NONE, cancelsPending = false)
+    }
+
+    @Test
+    fun `조절 칸의 처음 값은 예약된 값이고 예약이 없으면 지금의 일일 한도다`() {
+        assertEquals(hours(4), current(reserved)?.initialRequest)
+        assertEquals(hours(3), current(notReserved)?.initialRequest)
     }
 }

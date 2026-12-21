@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,6 +56,21 @@ class SettingsRepositoryTest {
         assertEquals(setUp, store.saved)
     }
 
+    @Test
+    fun `첫 설정은 표시가 있고 일일 한도도 있어야 마친 것이다`() {
+        assertTrue(setUp.onboardingCompleted())
+        assertFalse(Persisted().onboardingCompleted())
+        assertFalse(setUp.copy(onboarded = false).onboardingCompleted())
+        assertFalse(setUp.copy(limit = null).onboardingCompleted())
+    }
+
+    @Test
+    fun `일일 한도가 없으면 첫 설정을 마칠 수 있다`() = runTest {
+        val store = FakeStore(setUp.copy(limit = null))
+        repository(store).completeOnboarding(hours(3), setOf("maps"))
+        assertEquals(setUp, store.saved)
+    }
+
     /** 화면이 안내에 쓰는 [requested]의 분류가 [change]이고, 저장하면 [saved]가 되는지 확인한다. */
     private fun checkLimitChange(
         state: LimitState,
@@ -64,7 +80,7 @@ class SettingsRepositoryTest {
         at: Instant = now,
     ) = runTest {
         val store = FakeStore(setUp.copy(limit = state))
-        assertEquals(change, SettingsRepository.current(store.saved, at, kst)?.limitChange(requested))
+        assertEquals(change, SettingsRepository.current(store.saved, at, kst)?.limitChange(requested)?.change)
         SettingsRepository(store, { at }, { kst }).changeLimit(requested)
         assertEquals(saved, store.saved.limit)
     }
@@ -89,6 +105,11 @@ class SettingsRepositoryTest {
     @Test
     fun `지금과 같고 예약이 있으면 예약만 지운다`() {
         checkLimitChange(fourHoursPending, hours(3), LimitChange.CANCEL_PENDING_ONLY, saved = threeHours)
+    }
+
+    @Test
+    fun `이미 예약된 값과 같으면 변화가 없고 예약도 그대로다`() {
+        checkLimitChange(fourHoursPending, hours(4), LimitChange.NONE, saved = fourHoursPending)
     }
 
     @Test
