@@ -13,12 +13,14 @@ data class Persisted(
     val onboarded: Boolean = false,
     val limit: LimitState? = null,
     val exemptChanges: List<ExemptChange> = emptyList(),
-    /** 오래된 것부터, 최근 [Config.HISTORY_DAYS]개까지. */
+    /** 지난 [Config.HISTORY_DAYS] 사용일의 기록. 오래된 것부터. */
     val history: List<DayRecord> = emptyList(),
     /** [firedDay]에 이미 낸 사전 경고. */
     val firedWarnings: Set<Int> = emptySet(),
-    val firedDay: LocalDate? = null,
-    val lastBlockedDay: LocalDate? = null,
+    /** 사용일의 시작 시각. 시간대가 바뀌면 다른 사용일의 날짜가 같을 수 있어 날짜로 구분하지 않는다. */
+    val firedDay: Instant? = null,
+    /** 마지막으로 차단된 사용일의 시작 시각. */
+    val lastBlockedDay: Instant? = null,
 )
 
 interface SettingsStore {
@@ -62,22 +64,27 @@ class LimitEngine(
         val roles = roles()
         val day = UsageDay.at(now, zone)
         if (day != currentDay) {
-            startDay(day, now, zone, saved, roles)
+            startDay(day, zone, saved, roles)
             saved = store.load()
         }
-        val limit = saved.limit?.current ?: return null
+        // 시간대가 바뀌면 예약의 적용 시각이 사용일 도중에 올 수 있어 매번 확인한다.
+        val limitState = saved.limit?.let { LimitRules.resolve(it, now) } ?: return null
+        if (limitState != saved.limit) {
+            store.update { it.copy(limit = it.limit?.let { limit -> LimitRules.resolve(limit, now) }) }
+        }
+        val limit = limitState.current
 
         val snapshot = read(day, saved.exemptChanges, roles, now)
         if (snapshot != null) lastUsage = snapshot.usage
         // 차단은 사용일이 끝날 때까지 풀리지 않으므로, 다시 계산한 값이 한도보다 작아져도 유지한다.
-        val wasBlocked = saved.lastBlockedDay == day.key
+        val wasBlocked = saved.lastBlockedDay == day.start
         val blocked = wasBlocked || (snapshot != null && BlockRules.isBlocked(snapshot.usage, limit))
-        if (blocked && !wasBlocked) store.update { it.copy(lastBlockedDay = day.key) }
+        if (blocked && !wasBlocked) store.update { it.copy(lastBlockedDay = day.start) }
 
         val usage = lastUsage ?: if (blocked) limit else Duration.ZERO
         val remaining = maxOf(limit - usage, Duration.ZERO)
         val warning = if (blocked) null else BlockRules.dueWarning(remaining, saved.firedWarnings)
-        if (warning != null) store.update { it.copy(firedWarnings = warning.fired, firedDay = day.key) }
+        if (warning != null) store.update { it.copy(firedWarnings = warning.fired, firedDay = day.start) }
 
         return EngineState(
             day = day,
@@ -97,22 +104,22 @@ class LimitEngine(
     }
 
     /**
-     * 사용일 전환. 예약된 한도를 적용하고, 사전 경고 발송 기록을 비우고, 끝난 사용일의 기록을 채운다.
+     * 사용일 전환. 사전 경고 발송 기록을 비우고, 끝난 사용일의 기록을 채운다.
      * 예외 변경은 기록을 채울 수 있는 가장 오래된 사용일에 필요한 것까지 남긴다. 읽지 못해 건너뛴 날을 나중에 채울 수 있어서다.
      */
-    private suspend fun startDay(day: UsageDay, now: Instant, zone: ZoneId, saved: Persisted, roles: SystemRoles) {
+    private suspend fun startDay(day: UsageDay, zone: ZoneId, saved: Persisted, roles: SystemRoles) {
         val pastDays = generateSequence(day.previous(zone)) { it.previous(zone) }.take(Config.HISTORY_DAYS).toList()
+        val pastKeys = pastDays.map { it.key }.toSet()
         val recorded = saved.history.map { it.key }.toSet()
         val missing = pastDays.filter { it.key !in recorded }.mapNotNull { past ->
             Replay(past, saved.exemptChanges, roles).snapshot(past.end)?.let { DayRecord(past.key, it.usage) }
         }
         store.update {
             it.copy(
-                limit = it.limit?.let { limit -> LimitRules.resolve(limit, now) },
                 exemptChanges = ExemptRules.prune(it.exemptChanges, pastDays.last().start - Config.STATE_LOOKBACK),
-                history = (it.history + missing).sortedBy(DayRecord::key).takeLast(Config.HISTORY_DAYS),
-                firedWarnings = if (it.firedDay == day.key) it.firedWarnings else emptySet(),
-                firedDay = day.key,
+                history = (it.history.filter { record -> record.key in pastKeys } + missing).sortedBy(DayRecord::key),
+                firedWarnings = if (it.firedDay == day.start) it.firedWarnings else emptySet(),
+                firedDay = day.start,
             )
         }
         currentDay = day

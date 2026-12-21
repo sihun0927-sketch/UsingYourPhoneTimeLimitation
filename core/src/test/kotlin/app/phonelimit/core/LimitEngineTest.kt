@@ -14,6 +14,7 @@ import org.junit.Test
 
 class LimitEngineTest {
     private val kst = ZoneId.of("Asia/Seoul")
+    private val newYork = ZoneId.of("America/New_York")
     private var zone = kst
     private var roles =
         SystemRoles(alwaysExempt = setOf("dialer"), home = setOf("launcher"), uncounted = setOf("self", "systemui"))
@@ -79,7 +80,7 @@ class LimitEngineTest {
         assertTrue(state.cover)
         assertEquals(Duration.ZERO, state.remaining)
         assertNull(state.warningMinutes)
-        assertEquals(today, store.saved.lastBlockedDay)
+        assertEquals(t("04:00"), store.saved.lastBlockedDay)
     }
 
     @Test
@@ -259,12 +260,12 @@ class LimitEngineTest {
     @Test
     fun `권한이 꺼진 채 엔진을 새로 만들어도 차단 상태를 유지한다`() = runTest {
         source.denied = true
-        val blocked = engine(FakeStore(setUp.copy(lastBlockedDay = today))).state(t("12:00"))
+        val blocked = engine(FakeStore(setUp.copy(lastBlockedDay = t("04:00")))).state(t("12:00"))
         assertFalse(blocked.measuring)
         assertTrue(blocked.blocked)
         assertEquals(hours(3), blocked.usage)
 
-        val notBlocked = engine(FakeStore(setUp.copy(lastBlockedDay = today.minusDays(1)))).state(t("12:00"))
+        val notBlocked = engine(FakeStore(setUp.copy(lastBlockedDay = t("04:00", date = 19)))).state(t("12:00"))
         assertFalse(notBlocked.blocked)
         assertEquals(Duration.ZERO, notBlocked.usage)
     }
@@ -375,11 +376,67 @@ class LimitEngineTest {
         val engine = engine(FakeStore(setUp))
         open("game", t("11:00"))
         engine.tick(t("12:00"))
-        zone = ZoneId.of("America/New_York")
+        zone = newYork
         val state = engine.state(t("12:30"))
         assertEquals(LocalDate.of(2026, 12, 19), state.day.key)
         assertEquals(Instant.parse("2026-12-19T09:00:00Z"), state.day.start)
         assertEquals(minutes(90), state.usage)
+    }
+
+    @Test
+    fun `시간대가 바뀌어 날짜가 같아도 새 사용일이면 차단을 이어 가지 않는다`() = runTest {
+        val store = FakeStore(setUp)
+        use("game", t("04:00"), t("08:00"))
+        assertTrue(engine(store).state(t("08:00")).blocked)
+        zone = newYork
+        val state = engine(store).state(t("01:00", date = 21)) // 뉴욕 12-20 11:00
+        assertEquals(today, state.day.key)
+        assertEquals(Duration.ZERO, state.usage)
+        assertFalse(state.blocked)
+    }
+
+    @Test
+    fun `시간대가 바뀌어 날짜가 같아도 새 사용일이면 사전 경고를 다시 낸다`() = runTest {
+        val store = FakeStore(setUp)
+        use("game", t("05:00"), t("07:30"))
+        assertEquals(30, engine(store).state(t("07:30")).warningMinutes)
+        zone = newYork
+        use("game", t("01:00", date = 21), t("03:30", date = 21))
+        assertEquals(30, engine(store).state(t("03:30", date = 21)).warningMinutes)
+    }
+
+    @Test
+    fun `시계가 앞으로 갔다 돌아오면 끝나지 않은 사용일의 기록을 버리고 끝난 뒤 다시 채운다`() = runTest {
+        val store = FakeStore(setUp)
+        val engine = engine(store)
+        use("game", t("09:00"), t("10:00"))
+        engine.tick(t("12:00", date = 25))
+        engine.tick(t("12:00"))
+        assertEquals((13..19).toList(), store.saved.history.map { it.key.dayOfMonth })
+        use("game", t("13:00"), t("14:30"))
+        engine.tick(t("04:00", date = 21))
+        assertEquals(DayRecord(today, minutes(150)), store.saved.history.last())
+    }
+
+    @Test
+    fun `읽지 못하는 동안에도 7 사용일보다 오래된 기록은 지운다`() = runTest {
+        val old = (4..14).map { DayRecord(LocalDate.of(2026, 12, it), hours(1)) }
+        val store = FakeStore(setUp.copy(history = old))
+        source.denied = true
+        engine(store).tick(t("12:00"))
+        assertEquals(listOf(13, 14), store.saved.history.map { it.key.dayOfMonth })
+    }
+
+    @Test
+    fun `시간대가 바뀌어 예약 시각이 사용일 도중에 와도 그때 한도를 적용한다`() = runTest {
+        val pending = LimitState(hours(3), PendingLimit(hours(4), t("04:00", date = 21)))
+        val store = FakeStore(setUp.copy(limit = pending))
+        val engine = engine(store)
+        zone = newYork
+        assertEquals(hours(3), engine.state(t("03:59", date = 21)).limit)
+        assertEquals(hours(4), engine.state(t("04:00", date = 21)).limit)
+        assertEquals(LimitState(hours(4), null), store.saved.limit)
+        assertEquals(hours(4), engine(store).state(t("04:01", date = 21)).limit)
     }
 }
 
