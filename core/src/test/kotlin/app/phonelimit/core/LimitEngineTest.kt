@@ -1,0 +1,348 @@
+package app.phonelimit.core
+
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LimitEngineTest {
+    private val kst = ZoneId.of("Asia/Seoul")
+    private var zone = kst
+    private var roles =
+        SystemRoles(alwaysExempt = setOf("dialer"), home = setOf("launcher"), uncounted = setOf("self", "systemui"))
+
+    private val today = LocalDate.of(2026, 12, 20)
+    private val setUp = Persisted(
+        onboarded = true,
+        limit = LimitState(hours(3), null),
+        exemptChanges = listOf(ExemptChange(Instant.EPOCH, setOf("maps"))),
+    )
+    private val source = FakeSource()
+
+    /** 2026년 12월 [date]일의 KST 시각. */
+    private fun t(time: String, date: Int = 20): Instant =
+        LocalDateTime.parse("2026-12-${date}T$time").atZone(kst).toInstant()
+
+    private fun hours(n: Long) = Duration.ofHours(n)
+    private fun minutes(n: Long) = Duration.ofMinutes(n)
+
+    private fun engine(store: SettingsStore) = LimitEngine(store, source, { roles }, { zone })
+
+    private suspend fun LimitEngine.state(now: Instant): EngineState = checkNotNull(tick(now))
+
+    /** [from]에 화면을 켜 [pkg]를 쓰기 시작한다. */
+    private fun open(pkg: String, from: Instant) {
+        source.events += listOf(ScreenOn(from), KeyguardHidden(from), AppResumed(from, pkg))
+    }
+
+    private fun use(pkg: String, from: Instant, to: Instant) {
+        open(pkg, from)
+        source.events += ScreenOff(to)
+    }
+
+    @Test
+    fun `첫 설정 전에는 판단을 내지 않는다`() = runTest {
+        assertNull(engine(FakeStore(Persisted())).tick(t("12:00")))
+        assertNull(engine(FakeStore(setUp.copy(onboarded = false))).tick(t("12:00")))
+        assertNull(engine(FakeStore(setUp.copy(limit = null))).tick(t("12:00")))
+    }
+
+    @Test
+    fun `한도 전에는 남은 시간을 알려 주고 차단하지 않는다`() = runTest {
+        use("game", t("09:00"), t("11:00"))
+        val expected = EngineState(
+            day = UsageDay.at(t("11:00"), kst),
+            usage = hours(2),
+            limit = hours(3),
+            remaining = hours(1),
+            blocked = false,
+            cover = false,
+            warningMinutes = null,
+            measuring = true,
+        )
+        assertEquals(expected, engine(FakeStore(setUp)).tick(t("11:00")))
+    }
+
+    @Test
+    fun `일일 한도에 도달하면 차단하고 덮는다`() = runTest {
+        val store = FakeStore(setUp)
+        open("game", t("09:00"))
+        val state = engine(store).state(t("12:00"))
+        assertTrue(state.blocked)
+        assertTrue(state.cover)
+        assertEquals(Duration.ZERO, state.remaining)
+        assertNull(state.warningMinutes)
+        assertEquals(today, store.saved.lastBlockedDay)
+    }
+
+    @Test
+    fun `차단 중 예외 앱은 덮지 않는다`() = runTest {
+        open("game", t("09:00"))
+        source.events += AppResumed(t("12:01"), "maps")
+        val state = engine(FakeStore(setUp)).state(t("12:02"))
+        assertTrue(state.blocked)
+        assertFalse(state.cover)
+        assertEquals(minutes(181), state.usage)
+        assertEquals(Duration.ZERO, state.remaining)
+    }
+
+    @Test
+    fun `차단 중 홈 화면은 덮지 않는다`() = runTest {
+        open("game", t("09:00"))
+        source.events += AppResumed(t("12:01"), "launcher")
+        val state = engine(FakeStore(setUp)).state(t("12:02"))
+        assertTrue(state.blocked)
+        assertFalse(state.cover)
+    }
+
+    @Test
+    fun `이어서 판단해도 엔진을 새로 만들어도 사용 시간과 차단 상태가 같다`() = runTest {
+        val store = FakeStore(setUp)
+        val first = engine(store)
+        open("game", t("09:00"))
+        first.tick(t("10:00"))
+        source.events += listOf(AppResumed(t("10:30"), "maps"), AppResumed(t("11:00"), "game"))
+        assertEquals(hours(2), first.state(t("11:30")).usage)
+        val before = first.state(t("12:40"))
+        assertEquals(minutes(190), before.usage)
+        assertTrue(before.blocked)
+        assertEquals(before, engine(store).tick(t("12:40")))
+    }
+
+    @Test
+    fun `사전 경고는 재시작 뒤에도 한 번만 낸다`() = runTest {
+        val store = FakeStore(setUp)
+        val engine = engine(store)
+        open("game", t("09:00"))
+        assertNull(engine.state(t("11:29")).warningMinutes)
+        assertEquals(30, engine.state(t("11:30")).warningMinutes)
+        assertNull(engine.state(t("11:30:01")).warningMinutes)
+        assertNull(engine(store).state(t("11:30:02")).warningMinutes)
+        assertEquals(5, engine(store).state(t("11:55")).warningMinutes)
+    }
+
+    @Test
+    fun `사용일이 바뀌면 0에서 시작하고 끝난 사용일을 기록한다`() = runTest {
+        val store = FakeStore(setUp)
+        val engine = engine(store)
+        use("game", t("09:00"), t("12:30"))
+        open("game", t("23:30"))
+        assertTrue(engine.state(t("23:40")).blocked)
+        source.events += ScreenOff(t("23:50"))
+        val state = engine.state(t("04:00", date = 21))
+        assertEquals(Duration.ZERO, state.usage)
+        assertFalse(state.blocked)
+        assertEquals(DayRecord(today, minutes(230)), store.saved.history.last())
+    }
+
+    @Test
+    fun `사용일이 바뀌면 사전 경고를 다시 낸다`() = runTest {
+        val store = FakeStore(setUp)
+        val engine = engine(store)
+        use("game", t("09:00"), t("11:30"))
+        assertEquals(30, engine.state(t("11:30")).warningMinutes)
+        engine.tick(t("04:00", date = 21))
+        assertEquals(emptySet<Int>(), store.saved.firedWarnings)
+        open("game", t("09:00", date = 21))
+        assertEquals(30, engine.state(t("11:30", date = 21)).warningMinutes)
+    }
+
+    @Test
+    fun `예약된 한도증가변경은 다음 사용일에 적용된다`() = runTest {
+        val pending = LimitState(hours(3), PendingLimit(hours(4), t("04:00", date = 21)))
+        val store = FakeStore(setUp.copy(limit = pending))
+        val engine = engine(store)
+        assertEquals(hours(3), engine.state(t("03:59", date = 21)).limit)
+        assertEquals(hours(4), engine.state(t("04:00", date = 21)).limit)
+        assertEquals(LimitState(hours(4), null), store.saved.limit)
+    }
+
+    @Test
+    fun `예약된 예외추가변경은 다음 사용일에 적용된다`() = runTest {
+        val changes = ExemptRules.add(setUp.exemptChanges, "bank", t("12:00"), kst)
+        val engine = engine(FakeStore(setUp.copy(exemptChanges = changes)))
+        open("bank", t("03:00", date = 21))
+        assertEquals(minutes(30), engine.state(t("03:30", date = 21)).usage)
+        assertEquals(Duration.ZERO, engine.state(t("05:00", date = 21)).usage)
+    }
+
+    @Test
+    fun `꺼진 채 지난 사용일들의 기록을 채운다`() = runTest {
+        val store = FakeStore(setUp)
+        use("game", t("09:00", date = 17), t("10:00", date = 17))
+        use("game", t("09:00", date = 18), t("11:00", date = 18))
+        use("game", t("23:00", date = 19), t("05:00", date = 20))
+        assertEquals(hours(1), engine(store).state(t("12:00")).usage)
+        val history = store.saved.history.associate { it.key.dayOfMonth to it.usage }
+        assertEquals((13..19).toList(), store.saved.history.map { it.key.dayOfMonth })
+        assertEquals(listOf(hours(1), hours(2), hours(5)), listOf(17, 18, 19).map { history[it] })
+    }
+
+    @Test
+    fun `기록은 최근 7 사용일만 남기고 이미 있는 기록은 바꾸지 않는다`() = runTest {
+        val old = (10..19).map { DayRecord(LocalDate.of(2026, 12, it), minutes(it.toLong())) }
+        val store = FakeStore(setUp.copy(history = old))
+        engine(store).tick(t("12:00"))
+        assertEquals(old.takeLast(7), store.saved.history)
+    }
+
+    @Test
+    fun `예외제거변경 전에 쓴 시간은 끝난 사용일의 기록에도 넣지 않는다`() = runTest {
+        val store = FakeStore(setUp)
+        val engine = engine(store)
+        use("maps", t("09:00"), t("10:00"))
+        store.update { it.copy(exemptChanges = ExemptRules.remove(it.exemptChanges, "maps", t("10:00"))) }
+        use("maps", t("11:00"), t("11:20"))
+        assertEquals(minutes(20), engine.state(t("12:00")).usage)
+
+        // 전환하는 날에 읽지 못해 하루 늦게 채워도 같다.
+        source.denied = true
+        engine.tick(t("12:00", date = 21))
+        source.denied = false
+        engine.tick(t("12:00", date = 22))
+        assertEquals(minutes(20), store.saved.history.single { it.key == today }.usage)
+    }
+
+    @Test
+    fun `기록을 채우는 데 더는 필요 없는 예외 변경은 지운다`() = runTest {
+        val changes = listOf(
+            ExemptChange(Instant.EPOCH, setOf("maps")),
+            ExemptChange(t("12:00", date = 11), setOf("maps", "bank")),
+            ExemptChange(t("12:00", date = 15), emptySet()),
+        )
+        val store = FakeStore(setUp.copy(exemptChanges = changes))
+        engine(store).tick(t("12:00"))
+        assertEquals(changes.drop(1), store.saved.exemptChanges)
+    }
+
+    @Test
+    fun `권한이 꺼지면 차단 상태를 유지하고 돌아오면 다시 덮는다`() = runTest {
+        val engine = engine(FakeStore(setUp))
+        open("game", t("09:00"))
+        engine.tick(t("12:00"))
+
+        source.denied = true
+        val denied = engine.state(t("12:10"))
+        assertFalse(denied.measuring)
+        assertTrue(denied.blocked)
+        assertFalse(denied.cover)
+        assertEquals(hours(3), denied.usage)
+        assertEquals(Duration.ZERO, denied.remaining)
+
+        source.denied = false
+        val restored = engine.state(t("12:20"))
+        assertTrue(restored.measuring)
+        assertTrue(restored.blocked)
+        assertTrue(restored.cover)
+        assertEquals(minutes(200), restored.usage)
+    }
+
+    @Test
+    fun `한도 전에 권한이 꺼지면 마지막으로 계산한 사용 시간을 쓴다`() = runTest {
+        val engine = engine(FakeStore(setUp))
+        open("game", t("09:00"))
+        engine.tick(t("10:00"))
+        source.denied = true
+        val state = engine.state(t("15:00"))
+        assertFalse(state.measuring)
+        assertFalse(state.blocked)
+        assertEquals(hours(1), state.usage)
+    }
+
+    @Test
+    fun `권한이 꺼진 채 엔진을 새로 만들어도 차단 상태를 유지한다`() = runTest {
+        source.denied = true
+        val blocked = engine(FakeStore(setUp.copy(lastBlockedDay = today))).state(t("12:00"))
+        assertFalse(blocked.measuring)
+        assertTrue(blocked.blocked)
+        assertEquals(hours(3), blocked.usage)
+
+        val notBlocked = engine(FakeStore(setUp.copy(lastBlockedDay = today.minusDays(1)))).state(t("12:00"))
+        assertFalse(notBlocked.blocked)
+        assertEquals(Duration.ZERO, notBlocked.usage)
+    }
+
+    @Test
+    fun `권한이 꺼진 채 사용일이 바뀌면 기록을 만들지 않고 전날 사용 시간을 넘기지 않는다`() = runTest {
+        val store = FakeStore(setUp)
+        val engine = engine(store)
+        open("game", t("09:00"))
+        engine.tick(t("12:00"))
+        source.denied = true
+        val state = engine.state(t("04:00", date = 21))
+        assertFalse(state.measuring)
+        assertFalse(state.blocked)
+        assertEquals(Duration.ZERO, state.usage)
+        assertTrue(store.saved.history.none { it.key == today })
+    }
+
+    @Test
+    fun `예외제거변경은 다음 판단부터 반영된다`() = runTest {
+        val store = FakeStore(setUp)
+        val engine = engine(store)
+        open("maps", t("09:00"))
+        assertEquals(Duration.ZERO, engine.state(t("10:00")).usage)
+        store.update { it.copy(exemptChanges = ExemptRules.remove(it.exemptChanges, "maps", t("10:00"))) }
+        assertEquals(minutes(20), engine.state(t("10:20")).usage)
+    }
+
+    @Test
+    fun `역할이 바뀌면 다음 판단부터 반영되고 이미 시작된 차단은 풀리지 않는다`() = runTest {
+        val engine = engine(FakeStore(setUp))
+        open("game", t("09:00"))
+        assertTrue(engine.state(t("12:00")).cover)
+        roles = roles.copy(alwaysExempt = setOf("game"))
+        val state = engine.state(t("12:01"))
+        assertEquals(Duration.ZERO, state.usage)
+        assertTrue(state.blocked)
+        assertFalse(state.cover)
+        assertNull(state.warningMinutes)
+    }
+
+    @Test
+    fun `시계가 뒤로 가도 계속 측정한다`() = runTest {
+        val engine = engine(FakeStore(setUp))
+        open("game", t("09:00"))
+        engine.tick(t("11:00"))
+        val state = engine.state(t("10:00"))
+        assertTrue(state.measuring)
+        assertEquals(hours(1), state.usage)
+        assertTrue(engine.state(t("10:00")).measuring)
+    }
+
+    @Test
+    fun `시간대가 바뀌면 새 시간대의 사용일로 판단한다`() = runTest {
+        val engine = engine(FakeStore(setUp))
+        open("game", t("11:00"))
+        engine.tick(t("12:00"))
+        zone = ZoneId.of("America/New_York")
+        val state = engine.state(t("12:30"))
+        assertEquals(LocalDate.of(2026, 12, 19), state.day.key)
+        assertEquals(Instant.parse("2026-12-19T09:00:00Z"), state.day.start)
+        assertEquals(minutes(90), state.usage)
+    }
+}
+
+private class FakeStore(var saved: Persisted) : SettingsStore {
+    override suspend fun load(): Persisted = saved
+
+    override suspend fun update(transform: (Persisted) -> Persisted) {
+        saved = transform(saved)
+    }
+}
+
+/** 안드로이드처럼 [from, to)의 이벤트를 돌려주고, 빈 구간이면 `null`을 돌려준다. */
+private class FakeSource : EventSource {
+    val events = mutableListOf<UsageEvent>()
+    var denied = false
+
+    override fun events(from: Instant, to: Instant): List<UsageEvent>? =
+        if (denied || from >= to) null else events.filter { it.time >= from && it.time < to }
+}
