@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
@@ -43,12 +42,12 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
-/** 막대 하나로 보여 줄 지난 사용일. 기록이 없으면 [usage]가 `null`이다. */
+/** 막대 하나로 보여 줄 지난 사용일. 기록이 없거나 0분이면 [usage]가 `null`이고 빈 칸으로 보인다. */
 data class PastDay(val key: LocalDate, val usage: Duration?)
 
 /** [today] 사용일의 앞 [Config.HISTORY_DAYS] 사용일. 오래된 것부터. */
 internal fun pastDays(today: LocalDate, history: List<DayRecord>): List<PastDay> {
-    val usageByDay = history.associate { it.key to it.usage }
+    val usageByDay = history.filter { it.usage > Duration.ZERO }.associate { it.key to it.usage }
     return (Config.HISTORY_DAYS downTo 1).map { ago ->
         val key = today.minusDays(ago.toLong())
         PastDay(key, usageByDay[key])
@@ -148,7 +147,6 @@ private fun HistorySection(days: List<PastDay>, limit: Duration) {
     }
 }
 
-/** 기록이 없는 날은 빈 칸이고, 사용 시간이 0인 날은 바닥에 얇게 남는다. */
 @Composable
 private fun Bar(day: PastDay, top: Duration, modifier: Modifier) {
     val description = "${DATE_FORMAT.format(day.key)} ${day.usage?.let(::formatDuration) ?: "기록 없음"}"
@@ -159,7 +157,6 @@ private fun Bar(day: PastDay, top: Duration, modifier: Modifier) {
         if (day.usage != null) {
             Box(
                 Modifier.fillMaxWidth()
-                    .heightIn(min = 2.dp)
                     .fillMaxHeight(day.usage.fractionOf(top))
                     .background(MaterialTheme.colorScheme.primary),
             )

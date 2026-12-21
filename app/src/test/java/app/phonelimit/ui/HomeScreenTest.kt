@@ -12,7 +12,7 @@ class HomeScreenTest {
     private fun minutes(n: Long) = Duration.ofMinutes(n)
 
     @Test
-    fun `지난 7 사용일을 오래된 것부터 보여 주고 기록이 없는 날은 비운다`() {
+    fun `지난 7 사용일을 오래된 것부터 보여 주고 기록이 없거나 0분인 날은 비운다`() {
         val history = listOf(DayRecord(day(15), minutes(90)), DayRecord(day(20), Duration.ZERO))
         assertEquals(
             listOf(
@@ -22,7 +22,7 @@ class HomeScreenTest {
                 PastDay(day(17), null),
                 PastDay(day(18), null),
                 PastDay(day(19), null),
-                PastDay(day(20), Duration.ZERO),
+                PastDay(day(20), null),
             ),
             pastDays(today = day(21), history),
         )
