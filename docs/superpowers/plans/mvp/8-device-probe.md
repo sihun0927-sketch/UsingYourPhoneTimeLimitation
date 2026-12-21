@@ -49,9 +49,9 @@ object Permissions {
 - `UsageEventSource.events`는 `hasUsageAccess`가 거짓이면 `null`을 돌려준다.
 - `approxDailyAverage`: `queryUsageStats(INTERVAL_DAILY, now - days일, now)`의 `totalTimeInForeground` 합을 `days`로 나눈다.
 - `SystemRolesResolver.resolve`:
-  - `alwaysExempt` = 기본 전화 앱(`TelecomManager.defaultDialerPackage`) + `android.telecom.InCallService`를 구현한 시스템 앱 + `Settings.ACTION_SETTINGS`를 처리하는 앱 + 긴급 통화 화면을 처리하는 앱(`com.android.emergency` 인텐트 대상이 있으면).
+  - `alwaysExempt` = 기본 전화 앱(`TelecomManager.defaultDialerPackage`) + `android.telecom.InCallService`를 구현한 시스템 앱 중 통화 화면이 있다고 선언한 것(메타데이터 `android.telecom.IN_CALL_SERVICE_UI`가 `true`)과 uid가 `Process.BLUETOOTH_UID`인 것 + `Settings.ACTION_SETTINGS`를 처리하는 앱 + 긴급 통화 화면을 처리하는 앱(`com.android.emergency` 인텐트 대상이 있으면).
   - `home` = `CATEGORY_HOME` 인텐트의 기본 대상.
-  - `uncounted` = 자기 패키지 + `com.android.systemui` + 패키지 설치/삭제(`ACTION_INSTALL_PACKAGE`, `ACTION_DELETE` 대상) + 권한 창(`PackageManager.permissionControllerPackageName`) + 알람 울림 화면을 가진 기본 시계 앱(`AlarmClock.ACTION_SHOW_ALARMS` 대상).
+  - `uncounted` = 자기 패키지 + `com.android.systemui` + 패키지 설치/삭제(`ACTION_INSTALL_PACKAGE`, `ACTION_DELETE` 대상) + 권한 창(`android.content.pm.action.REQUEST_PERMISSIONS` 대상. `permissionControllerPackageName`은 공개 SDK에 없다) + 알람 울림 화면을 가진 기본 시계 앱(`AlarmClock.ACTION_SHOW_ALARMS` 대상).
 - Manifest 권한: `PACKAGE_USAGE_STATS`, `SYSTEM_ALERT_WINDOW`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `QUERY_ALL_PACKAGES`.
 - 임시 디버그 화면: 권한 세 개의 상태와 열기 버튼, `역할 보기`(`resolve()` 결과), `최근 이벤트`(지난 10분의 `UsageEvent` 목록), `오버레이 시험`(5초 뒤 전체 화면 불투명 오버레이를 10초간 띄웠다가 걷는다. 시험용 코드는 `MainActivity.kt` 안에만 둔다).
 
