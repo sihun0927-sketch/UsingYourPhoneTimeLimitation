@@ -1,0 +1,34 @@
+package app.phonelimit.service
+
+import android.content.Context
+import app.phonelimit.core.Effects
+import app.phonelimit.core.EngineState
+import java.time.Duration
+import java.time.Instant
+
+/** 판단 결과를 알림과 차단 화면으로 드러낸다. 메인 스레드에서만 부른다. */
+class AndroidEffects(private val context: Context) : Effects {
+    private val overlay by lazy { BlockOverlay(context) }
+
+    /** 마지막으로 갱신한 상시 알림의 문구. */
+    private var ongoingText: String? = null
+
+    override fun updateOngoing(state: EngineState?) {
+        val text = Notifications.ongoingText(state)
+        if (text == ongoingText) return
+        Notifications.updateOngoing(context, state)
+        ongoingText = text
+    }
+
+    override fun warn(remaining: Duration) = Notifications.warn(context, remaining)
+
+    override fun showOverlay(resetAt: Instant) = overlay.show(resetAt)
+
+    override fun hideOverlay() = overlay.hide()
+
+    override fun showPermissionGuide() = Notifications.permissionNeeded(context)
+
+    override fun hidePermissionGuide() = Notifications.cancelPermissionNeeded(context)
+
+    override fun canOverlay(): Boolean = Permissions.canOverlay(context)
+}
