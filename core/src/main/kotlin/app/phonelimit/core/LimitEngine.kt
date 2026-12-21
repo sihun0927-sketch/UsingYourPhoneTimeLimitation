@@ -68,11 +68,14 @@ class LimitEngine(
             saved = store.load()
         }
         // 시간대가 바뀌면 예약의 적용 시각이 사용일 도중에 올 수 있어 매번 확인한다.
-        val limitState = saved.limit?.let { LimitRules.resolve(it, now) } ?: return null
-        if (limitState != saved.limit) {
-            store.update { it.copy(limit = it.limit?.let { limit -> LimitRules.resolve(limit, now) }) }
+        if (saved.limit?.let { LimitRules.resolve(it, now) } != saved.limit) {
+            store.update {
+                // 남은 시간이 다시 늘었으므로 새 한도에 맞춰 사전 경고를 다시 낸다.
+                it.copy(limit = it.limit?.let { limit -> LimitRules.resolve(limit, now) }, firedWarnings = emptySet())
+            }
+            saved = store.load()
         }
-        val limit = limitState.current
+        val limit = saved.limit?.current ?: return null
 
         val snapshot = read(day, saved.exemptChanges, roles, now)
         if (snapshot != null) lastUsage = snapshot.usage

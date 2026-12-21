@@ -452,6 +452,19 @@ class LimitEngineTest {
         assertEquals(LimitState(hours(4), null), store.saved.limit)
         assertEquals(hours(4), engine(store).state(t("04:01", date = 21)).limit)
     }
+
+    @Test
+    fun `사용일 도중에 한도증가변경이 적용되면 새 한도에 맞춰 사전 경고를 다시 낸다`() = runTest {
+        val pending = LimitState(hours(3), PendingLimit(hours(4), t("04:00", date = 21)))
+        val engine = engine(FakeStore(setUp.copy(limit = pending)))
+        zone = newYork
+        open("game", t("01:00", date = 21))
+        assertEquals(30, engine.state(t("03:30", date = 21)).warningMinutes)
+        assertEquals(5, engine.state(t("03:55", date = 21)).warningMinutes)
+        assertNull(engine.state(t("04:00", date = 21)).warningMinutes)
+        assertEquals(30, engine.state(t("04:30", date = 21)).warningMinutes)
+        assertEquals(5, engine.state(t("04:55", date = 21)).warningMinutes)
+    }
 }
 
 private class FakeStore(var saved: Persisted) : SettingsStore {
