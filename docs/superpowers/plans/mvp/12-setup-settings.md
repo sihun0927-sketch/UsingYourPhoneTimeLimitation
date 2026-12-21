@@ -53,5 +53,6 @@ fun suggestedLimit(average: Duration?): Duration
 - [ ] **Step 2:** 테스트 실행. Expected: 컴파일 실패.
 - [ ] **Step 3:** 파일들을 구현한다.
 - [ ] **Step 4:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug`. Expected: PASS, `BUILD SUCCESSFUL`.
-- [ ] **Step 5:** `./gradlew :app:installDebug` 뒤 앱 데이터를 지우고 이슈 #12의 완료 조건에 있는 본인 폰 확인을 한다. 결과를 `docs/device-checklist.md`에 적는다.
+- [ ] **Step 5:** **[에이전트]** `./gradlew :app:installDebug` 뒤 앱 데이터를 지우고 이슈 #12의 완료 조건에 있는 본인 폰 확인을 한다. 결과를 `docs/device-checklist.md`에 적는다.
+  - 통과: 권한, 예외 앱 고르기, 일일 한도 정하기 화면을 차례로 지나 첫 설정을 마치면 `dumpsys activity services app.phonelimit`에 `LimitService`가 `isForeground=true`로 있고, 알림 목록에 `남은 사용 시간 H시간 M분`(이미 한도를 넘겼으면 `차단 중 · HH:MM에 풀립니다`)이 있다. 몫과 알림 목록을 보는 방법은 공통 파일의 [기기 확인의 몫](common.md#기기-확인의-몫)을 따른다.
 - [ ] **Step 6:** 커밋 `feat: 첫 설정과 설정 화면 추가`. PR을 열고 멈춘다.
