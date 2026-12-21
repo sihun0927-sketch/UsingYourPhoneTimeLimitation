@@ -42,9 +42,37 @@
 
 실행 순서는 이 표의 PR 번호 순서다. Task 번호 순서와 다르다(Task 6A가 Task 2보다 먼저다). PR마다 병합 조건에 더할 것은 그 이슈의 완료 조건이다.
 
-각 PR은 앞 PR이 `main`에 병합된 뒤 최신 `origin/main`에서 브랜치를 만든다. PR마다 Orca worktree 하나를 만들어 그 안에서 작업하고(`orca worktree create`, 사용법은 `orca skills get orca-cli`), PR이 병합되면 그 worktree와 브랜치를 지운다.
+각 PR은 앞 PR이 `main`에 병합된 뒤 최신 `origin/main`에서 브랜치를 만든다. PR마다 Orca worktree 하나를 만들어 그 안에서 작업하고(`orca worktree create`, 사용법은 `orca skills get orca-cli`), PR이 병합되면 그 worktree와 브랜치를 지운다. 기기 확인에서 폰을 다룰 때는 `orca-emulator-android` 스킬을 쓴다.
 
 PR 2를 앞에 둔 이유: "이 폰에서 사용 기록을 읽고 다른 앱을 덮을 수 있는가"가 이 계획의 가장 큰 불확실성이다. 판단 로직을 만들기 전에 확인한다.
+
+## 기기 확인의 몫
+
+기기 확인 항목과 그 밖에 폰을 쓰는 단계(#7의 Step 8, #12의 Step 5)에는 저마다 `[에이전트]` 또는 `[사람]`이 적혀 있다. 한 항목 안에서 몫이 갈리면 `[에이전트: … / 사람: …]`처럼 나눠 적는다. 에이전트 몫은 에이전트가 연결된 폰을 `orca-emulator-android` 스킬로 다뤄 확인하고, 항목에 딸린 `통과:`의 관찰이 보이면 통과로 친다. 사람 몫은 본인에게 아래 조작을 요청하고, 본 것을 듣고 에이전트가 결과를 적는다.
+
+- 에이전트는 잠금 해제 PIN을 입력하지 않는다. 확인 도중 폰이 잠기면 본인에게 풀어 달라고 한다. 화면을 끄는 확인은 에이전트 몫 가운데 마지막에 한다.
+- 에이전트 확인은 아직 실제 폰에서 시험된 적이 없다. 해 보고 안 되는 항목은 이유를 적고 `[사람]`으로 바꿔 아래 표로 옮긴다.
+
+`통과:`에서 되풀이되는 관찰은 이렇게 본다. `dumpsys` 같은 명령은 `orca emulator exec --command "<명령>"`으로 실행한다.
+
+- "덮임": `dumpsys window windows`에 `app.phonelimit`의 `APPLICATION_OVERLAY` 창이 화면에 보이는 상태로 있다.
+- "앞에 있는 앱": `dumpsys activity activities`의 `topResumedActivity`.
+- 알림 목록: `dumpsys notification --noredact`의 출력.
+- 화면의 글자와 요소: `orca emulator ax`의 접근성 트리.
+
+사람 몫은 다음이 전부다. 같은 묶음은 폰을 든 김에 함께 한다.
+
+| 묶음 | 항목 | 사람이 하는 조작 |
+|---|---|---|
+| 폰 연결 | [`7-android-scaffold.md`](7-android-scaffold.md) Step 8의 앞부분 | USB 디버깅을 켜고 PC에 연결한다. 그 뒤의 연결 확인, 설치, 기종 기록은 에이전트 몫이다 |
+| 잠금 해제 | [`8-device-probe.md`](8-device-probe.md) 3번 | 앱 두 개를 오가고 화면을 껐다 켠 뒤 잠금을 풀고 `최근 이벤트`를 본다. 폰의 잠금에 PIN이 없으면 에이전트 몫으로 옮겨도 된다 |
+| 전화 걸기 | [`8-device-probe.md`](8-device-probe.md) 5번 | `오버레이 시험`의 오버레이가 떠 있는 10초 안에 다른 폰으로 전화를 건다 |
+| 전화 걸기 | [`11-service-blocking.md`](11-service-blocking.md) 5번 | 차단 중에 다른 폰으로 전화를 걸어 받고, 통화 중 화면까지 본다 |
+| 전화 걸기 | [`13-home-screen.md`](13-home-screen.md) 12번 중 5번 | 최종 빌드에서 위와 같이 한다 |
+| 재부팅 | [`11-service-blocking.md`](11-service-blocking.md) 11번 | 차단 중에 재부팅하고 잠금을 푼 뒤, 앱을 열지 않고 상시 알림과 차단을 본다 |
+| 재부팅 | [`13-home-screen.md`](13-home-screen.md) 12번 중 11번 | 최종 빌드에서 위와 같이 한다 |
+| 하룻밤 | [`11-service-blocking.md`](11-service-blocking.md) 14번 | 절전 설정을 기본값으로 둔 채 하룻밤 두고, 아침에 상시 알림이 있는지 본다 |
+| 다음 날 | [`13-home-screen.md`](13-home-screen.md) 10번 | 전날 변경을 예약해 둔 채, 다음 날 4시 이후에 첫 화면과 설정 화면을 본다 |
 
 ## Review Focus
 

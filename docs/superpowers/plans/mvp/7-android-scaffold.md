@@ -20,5 +20,6 @@
 - [ ] **Step 7:** 두 장치가 실제로 막는지 한 번씩 확인하고, 확인에 쓴 변경은 되돌린다. 본 출력을 PR 본문에 적는다.
   1. `core` 모듈에 `android.content.Context`를 import하는 임시 파일을 두고 빌드한다. Expected: 컴파일 실패.
   2. `app/src/main/AndroidManifest.xml`에 `INTERNET` 권한을 임시로 넣고 단위 테스트 명령을 실행한다. Expected: 검사 실패.
-- [ ] **Step 8:** 본인에게 폰의 USB 디버깅을 켜고 연결해 달라고 요청한 뒤 `adb devices`로 기기를 확인하고 `./gradlew :app:installDebug`를 실행한다. Expected: 폰에서 `폰 사용 한도` 앱이 열린다. `adb shell getprop ro.build.version.release`와 `ro.product.model`의 출력을 `docs/device-checklist.md` 첫머리에 기록한다.
+- [ ] **Step 8:** **[사람: USB 디버깅 켜기와 연결 / 에이전트: 연결 확인, 설치, 기종 기록]** 본인에게 폰의 USB 디버깅을 켜고 연결해 달라고 요청한 뒤 `adb devices`로 기기를 확인하고 `./gradlew :app:installDebug`를 실행한다. Expected: 폰에서 `폰 사용 한도` 앱이 열린다. `adb shell getprop ro.build.version.release`와 `ro.product.model`의 출력을 `docs/device-checklist.md` 첫머리에 기록한다.
+  - 통과(에이전트 몫): `adb devices`에 폰이 `device` 상태로 있다(`unauthorized`나 `offline`이 아니다). 설치가 `BUILD SUCCESSFUL`로 끝나고, 앱을 실행하면 "앞에 있는 앱"이 `app.phonelimit`이다. 안드로이드 버전과 기종이 `docs/device-checklist.md` 첫머리에 있다. 몫과 따옴표로 묶은 관찰은 공통 파일의 [기기 확인의 몫](common.md#기기-확인의-몫)을 따른다.
 - [ ] **Step 9:** 커밋(`chore: 안드로이드 프로젝트와 빌드 환경 추가`)하고 PR을 연 뒤 멈춘다.
