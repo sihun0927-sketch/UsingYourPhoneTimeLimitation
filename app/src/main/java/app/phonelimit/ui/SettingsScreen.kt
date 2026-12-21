@@ -25,11 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.phonelimit.core.Config
 import app.phonelimit.core.LimitChange
+import app.phonelimit.text.formatDayAndTime
+import app.phonelimit.text.formatDuration
+import app.phonelimit.text.formatTime
 import java.time.Duration
-import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /** 일일 한도와 예외 앱을 바꾸는 화면. */
 @Composable
@@ -37,7 +37,7 @@ fun SettingsScreen(state: AppState.Settings, model: AppViewModel) {
     var adding by rememberSaveable { mutableStateOf(false) }
     val apps = model.apps
     val selectable = apps?.selectable.orEmpty()
-    val nextDay = "다음 사용일(${formatTime(state.current.nextDayStart)})부터 적용됩니다"
+    val nextDay = "다음 사용일(${formatTime(state.current.nextDayStart, ZoneId.systemDefault())})부터 적용됩니다"
 
     LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
         item { LimitSection(state, nextDay, model) }
@@ -84,7 +84,8 @@ private fun LimitSection(state: AppState.Settings, nextDay: String, model: AppVi
         current.pendingLimit?.let { pending ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${formatDayAndTime(pending.effectiveFrom, state.today)}부터 ${formatDuration(pending.value)}",
+                    "${formatDayAndTime(pending.effectiveFrom, state.today, ZoneId.systemDefault())}부터 " +
+                        "${formatDuration(pending.value)}",
                     Modifier.weight(1f),
                 )
                 TextButton(onClick = model::cancelPendingLimit) { Text("예약 취소") }
@@ -134,15 +135,3 @@ internal fun AppRow(label: String, modifier: Modifier = Modifier, trailing: @Com
         trailing()
     }
 }
-
-internal fun formatDuration(d: Duration): String = "${d.toHours()}시간 ${d.toMinutesPart()}분"
-
-/** 예약은 다음 사용일의 시작에 적용되므로 오늘 아니면 내일이다. */
-private fun formatDayAndTime(t: Instant, today: LocalDate): String {
-    val day = if (t.atZone(ZoneId.systemDefault()).toLocalDate() == today) "오늘" else "내일"
-    return "$day ${formatTime(t)}"
-}
-
-internal fun formatTime(t: Instant): String = TIME_FORMAT.format(t.atZone(ZoneId.systemDefault()))
-
-private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")

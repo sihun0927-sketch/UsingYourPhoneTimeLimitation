@@ -6,14 +6,17 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import app.phonelimit.core.EngineState
 import app.phonelimit.core.PermissionProblem
+import app.phonelimit.core.UsageDayStatus
 import app.phonelimit.core.ceilToMinutes
+import app.phonelimit.text.CHECKING_TEXT
+import app.phonelimit.text.UNKNOWN_TEXT
+import app.phonelimit.text.blockedText
+import app.phonelimit.text.formatDuration
 import app.phonelimit.ui.MainActivity
 import app.phonelimit.ui.message
 import java.time.Duration
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 object Notifications {
     const val ONGOING_ID = 1
@@ -23,8 +26,6 @@ object Notifications {
     private const val ONGOING_CHANNEL = "ongoing"
     private const val WARNING_CHANNEL = "warning"
     private const val PERMISSION_CHANNEL = "permission"
-
-    private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
     fun ensureChannels(c: Context) {
         manager(c).createNotificationChannels(
@@ -36,23 +37,21 @@ object Notifications {
         )
     }
 
-    /** 상시 알림. 아직 판단한 적이 없으면 [s]는 `null`이다. */
-    fun ongoing(c: Context, s: EngineState?): Notification =
+    fun ongoing(c: Context, s: UsageDayStatus): Notification =
         builder(c, ONGOING_CHANNEL, ongoingText(s, ZoneId.systemDefault()))
             .setOngoing(true)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
 
     /** 상시 알림의 문구. 이것이 달라질 때만 알림을 갱신한다. 차단이 풀리는 시각은 [zone]의 현지 시각으로 적는다. */
-    internal fun ongoingText(s: EngineState?, zone: ZoneId): String = when {
-        s == null -> "사용 시간을 확인하고 있습니다"
-        s.blocked -> "차단 중 · ${TIME_FORMAT.format(s.day.end.atZone(zone))}에 풀립니다"
-        else -> s.remaining?.ceilToMinutes()?.let {
-            "남은 사용 시간 ${it.toHours()}시간 ${it.toMinutesPart()}분"
-        } ?: "사용 시간을 알 수 없습니다"
+    internal fun ongoingText(s: UsageDayStatus, zone: ZoneId): String = when (s) {
+        UsageDayStatus.Checking -> CHECKING_TEXT
+        UsageDayStatus.Unknown -> UNKNOWN_TEXT
+        is UsageDayStatus.Counting -> "남은 사용 시간 ${formatDuration(s.remaining)}"
+        is UsageDayStatus.Blocked -> blockedText(s.until, zone)
     }
 
-    fun updateOngoing(c: Context, s: EngineState?) = manager(c).notify(ONGOING_ID, ongoing(c, s))
+    fun updateOngoing(c: Context, s: UsageDayStatus) = manager(c).notify(ONGOING_ID, ongoing(c, s))
 
     fun warn(c: Context, remaining: Duration) {
         manager(c).notify(WARNING_ID, builder(c, WARNING_CHANNEL, warningText(remaining)).setAutoCancel(true).build())
