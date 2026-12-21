@@ -104,7 +104,8 @@ class LimitEngine(
     }
 
     /**
-     * 사용일 전환. 사전 경고 발송 기록을 비우고, 끝난 사용일의 기록을 채운다.
+     * 사용일 전환. 사전 경고 발송 기록을 비우고, 지난 사용일들의 기록을 채운다.
+     * 그 밖의 날짜의 기록은 지운다. 시계나 시간대가 바뀌면 끝나지 않은 사용일의 기록이 있을 수 있어서다.
      * 예외 변경은 기록을 채울 수 있는 가장 오래된 사용일에 필요한 것까지 남긴다. 읽지 못해 건너뛴 날을 나중에 채울 수 있어서다.
      */
     private suspend fun startDay(day: UsageDay, zone: ZoneId, saved: Persisted, roles: SystemRoles) {

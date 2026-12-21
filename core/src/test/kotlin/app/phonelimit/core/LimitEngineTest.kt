@@ -356,8 +356,22 @@ class LimitEngineTest {
     @Test
     fun `사용일을 바꾸는 사이에 화면이 바꾼 설정을 덮어쓰지 않는다`() = runTest {
         val store = FakeStore(setUp)
-        store.beforeNextUpdate = { it.copy(limit = LimitState(hours(1), null)) }
+        val removed = ExemptRules.remove(setUp.exemptChanges, "maps", t("11:59"))
+        store.beforeNextUpdate = { it.copy(limit = LimitState(hours(1), null), exemptChanges = removed) }
         assertEquals(hours(1), engine(store).state(t("12:00")).limit)
+        assertEquals(removed, store.saved.exemptChanges)
+    }
+
+    @Test
+    fun `예약을 적용하는 사이에 한 한도감소변경을 덮어쓰지 않는다`() = runTest {
+        val pending = LimitState(hours(3), PendingLimit(hours(4), t("04:00", date = 21)))
+        val store = FakeStore(setUp.copy(limit = pending))
+        val engine = engine(store)
+        zone = newYork
+        engine.tick(t("03:59", date = 21))
+        store.beforeNextUpdate = { it.copy(limit = LimitState(hours(1), null)) }
+        engine.tick(t("04:00", date = 21))
+        assertEquals(hours(1), engine.state(t("04:01", date = 21)).limit)
     }
 
     @Test
