@@ -15,6 +15,8 @@ class CurrentSettingsTest {
 
     private fun hours(n: Long) = Duration.ofHours(n)
 
+    private fun minutes(n: Long) = Duration.ofMinutes(n)
+
     /** 일일 한도 4시간과 예외 앱 bank를 다음 사용일로 예약한 상태. */
     private val reserved = Persisted(
         onboarded = true,
@@ -67,6 +69,7 @@ class CurrentSettingsTest {
     @Test
     fun `예약이 있으면 줄이거나 지금 값으로 되돌릴 때만 예약이 취소된다`() {
         checkPreview(reserved, hours(5), LimitChange.FROM_NEXT_DAY, cancelsPending = false)
+        checkPreview(reserved, minutes(210), LimitChange.FROM_NEXT_DAY, cancelsPending = false)
         checkPreview(reserved, hours(2), LimitChange.IMMEDIATE, cancelsPending = true)
         checkPreview(reserved, hours(3), LimitChange.CANCEL_PENDING_ONLY, cancelsPending = true)
         checkPreview(reserved, hours(4), LimitChange.NONE, cancelsPending = false)

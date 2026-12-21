@@ -3,7 +3,7 @@ package app.phonelimit.core
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 설계 6.4의 표를 그대로 단언한다. */
+/** 세는지와 막는지는 설계 6.4의 표를 그대로 단언한다. */
 class AppClassifierTest {
     private val classifier = AppClassifier(
         SystemRoles(alwaysExempt = setOf("dialer"), home = setOf("launcher"), uncounted = setOf("self", "systemui")),
@@ -55,7 +55,10 @@ class AppClassifierTest {
 
     @Test
     fun `항상 예외이면서 숨길 앱이면 숨긴다`() {
-        val overlapping = AppClassifier(SystemRoles(setOf("both"), home = setOf("both"), uncounted = emptySet()))
-        assertEquals(ExemptListing.HIDDEN, overlapping.exemptListing("both"))
+        val overlapping = AppClassifier(
+            SystemRoles(alwaysExempt = setOf("launcher", "systemui"), home = setOf("launcher"), uncounted = setOf("systemui")),
+        )
+        assertEquals(ExemptListing.HIDDEN, overlapping.exemptListing("launcher"))
+        assertEquals(ExemptListing.HIDDEN, overlapping.exemptListing("systemui"))
     }
 }
