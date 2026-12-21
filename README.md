@@ -26,3 +26,4 @@ git config core.hooksPath .githooks
 형식(`docs/agents/git-workflow.md`의 "커밋" 절)에 맞지 않는 커밋 메시지를 거부한다. 훅을 건너뛴 커밋은 PR의 `commit-messages` 검사가 잡는다.
 
 훅이나 검사 스크립트를 바꾸면 Git Bash에서 테스트를 실행한다: `sh scripts/tests/commit-messages-test.sh`
+
