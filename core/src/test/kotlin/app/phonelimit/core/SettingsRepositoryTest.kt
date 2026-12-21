@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsRepositoryTest {
+    private val kst = ZoneId.of("Asia/Seoul")
     private val now = Instant.parse("2026-12-20T06:00:00Z") // 15:00 KST
     private val nextReset = Instant.parse("2026-12-20T19:00:00Z") // 12-21 04:00 KST
 
@@ -18,6 +19,9 @@ class SettingsRepositoryTest {
         limit = LimitState(hours(3), null),
         exemptChanges = listOf(ExemptChange(Instant.EPOCH, setOf("maps"))),
     )
+
+    private val threeHours = LimitState(hours(3), null)
+    private val fourHoursPending = LimitState(hours(3), PendingLimit(hours(4), nextReset))
 
     private class FakeStore(var saved: Persisted) : SettingsStore {
         override suspend fun load() = saved
@@ -31,7 +35,7 @@ class SettingsRepositoryTest {
 
     private fun minutes(n: Long) = Duration.ofMinutes(n)
 
-    private fun repository(store: SettingsStore) = SettingsRepository(store, { now }, { ZoneId.of("Asia/Seoul") })
+    private fun repository(store: SettingsStore) = SettingsRepository(store, { now }, { kst })
 
     private fun FakeStore.exemptAt(t: Instant) = ExemptTimeline(saved.exemptChanges).at(t)
 
@@ -51,23 +55,65 @@ class SettingsRepositoryTest {
         assertEquals(setUp, store.saved)
     }
 
-    @Test
-    fun `한도증가변경은 다음 사용일부터로 예약된다`() = runTest {
-        val store = FakeStore(setUp)
-        repository(store).changeLimit(hours(4))
-        assertEquals(LimitState(hours(3), PendingLimit(hours(4), nextReset)), store.saved.limit)
+    /** 화면이 안내에 쓰는 [requested]의 분류가 [change]이고, 저장하면 [saved]가 되는지 확인한다. */
+    private fun checkLimitChange(
+        state: LimitState,
+        requested: Duration,
+        change: LimitChange,
+        saved: LimitState,
+        at: Instant = now,
+    ) = runTest {
+        val store = FakeStore(setUp.copy(limit = state))
+        assertEquals(change, SettingsRepository.current(store.saved, at, kst)?.limitChange(requested))
+        SettingsRepository(store, { at }, { kst }).changeLimit(requested)
+        assertEquals(saved, store.saved.limit)
     }
 
     @Test
-    fun `한도감소변경은 즉시 적용된다`() = runTest {
-        val store = FakeStore(setUp)
-        repository(store).changeLimit(hours(2))
-        assertEquals(LimitState(hours(2), null), store.saved.limit)
+    fun `한도증가변경은 다음 사용일부터 적용된다`() {
+        checkLimitChange(threeHours, hours(4), LimitChange.FROM_NEXT_DAY, saved = fourHoursPending)
+        checkLimitChange(
+            fourHoursPending,
+            hours(5),
+            LimitChange.FROM_NEXT_DAY,
+            saved = LimitState(hours(3), PendingLimit(hours(5), nextReset)),
+        )
+    }
+
+    @Test
+    fun `한도감소변경은 즉시 적용되고 예약도 지운다`() {
+        checkLimitChange(threeHours, hours(2), LimitChange.IMMEDIATE, saved = LimitState(hours(2), null))
+        checkLimitChange(fourHoursPending, hours(2), LimitChange.IMMEDIATE, saved = LimitState(hours(2), null))
+    }
+
+    @Test
+    fun `지금과 같고 예약이 있으면 예약만 지운다`() {
+        checkLimitChange(fourHoursPending, hours(3), LimitChange.CANCEL_PENDING_ONLY, saved = threeHours)
+    }
+
+    @Test
+    fun `지금과 같고 예약이 없으면 변화가 없다`() {
+        checkLimitChange(threeHours, hours(3), LimitChange.NONE, saved = threeHours)
+    }
+
+    @Test
+    fun `적용 시각이 지난 예약은 지금 값으로 보고 분류한다`() {
+        val fourHours = LimitState(hours(4), null)
+        checkLimitChange(fourHoursPending, hours(4), LimitChange.NONE, saved = fourHours, at = nextReset)
+        checkLimitChange(fourHoursPending, hours(3), LimitChange.IMMEDIATE, saved = threeHours, at = nextReset)
+    }
+
+    @Test
+    fun `범위를 벗어난 값은 범위 안으로 맞춘 값으로 분류한다`() {
+        val longest = LimitState(hours(24), null)
+        val shortest = LimitState(Duration.ofMinutes(15), null)
+        checkLimitChange(longest, hours(30), LimitChange.NONE, saved = longest)
+        checkLimitChange(shortest, Duration.ofMinutes(1), LimitChange.NONE, saved = shortest)
     }
 
     @Test
     fun `예약된 한도증가변경을 취소하면 지금 한도가 이어진다`() = runTest {
-        val store = FakeStore(setUp.copy(limit = LimitState(hours(3), PendingLimit(hours(4), nextReset))))
+        val store = FakeStore(setUp.copy(limit = fourHoursPending))
         repository(store).cancelPendingLimit()
         assertEquals(LimitState(hours(3), null), store.saved.limit)
     }
