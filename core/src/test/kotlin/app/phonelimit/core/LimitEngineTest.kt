@@ -215,7 +215,7 @@ class LimitEngineTest {
         val changes = listOf(
             ExemptChange(Instant.EPOCH, setOf("maps")),
             ExemptChange(t("12:00", date = 11), setOf("maps", "bank")),
-            ExemptChange(t("12:00", date = 15), emptySet()),
+            ExemptChange(t("20:00", date = 12), emptySet()),
         )
         val store = FakeStore(setUp.copy(exemptChanges = changes))
         engine(store).tick(t("12:00"))
@@ -303,7 +303,60 @@ class LimitEngineTest {
         assertEquals(Duration.ZERO, state.usage)
         assertTrue(state.blocked)
         assertFalse(state.cover)
+    }
+
+    @Test
+    fun `차단 중 예외제거변경은 바로 덮고 예외추가변경은 예약만 된다`() = runTest {
+        val store = FakeStore(setUp)
+        val engine = engine(store)
+        open("game", t("09:00"))
+        source.events += AppResumed(t("12:01"), "maps")
+        assertFalse(engine.state(t("12:02")).cover)
+        store.update { it.copy(exemptChanges = ExemptRules.remove(it.exemptChanges, "maps", t("12:03"))) }
+        assertTrue(engine.state(t("12:04")).cover)
+        store.update { it.copy(exemptChanges = ExemptRules.add(it.exemptChanges, "maps", t("12:05"), kst)) }
+        assertTrue(engine.state(t("12:06")).cover)
+    }
+
+    @Test
+    fun `한도감소변경은 다음 판단부터 반영된다`() = runTest {
+        val store = FakeStore(setUp)
+        val engine = engine(store)
+        open("game", t("09:00"))
+        assertFalse(engine.state(t("11:00")).blocked)
+        store.update { it.copy(limit = LimitState(hours(1), null)) }
+        val state = engine.state(t("11:01"))
+        assertEquals(hours(1), state.limit)
+        assertTrue(state.cover)
+    }
+
+    @Test
+    fun `차단된 뒤 다시 계산한 남은 시간이 있어도 사전 경고를 내지 않는다`() = runTest {
+        val engine = engine(FakeStore(setUp))
+        use("web", t("08:00"), t("10:40"))
+        open("game", t("10:40"))
+        assertTrue(engine.state(t("11:00")).blocked)
+        roles = roles.copy(alwaysExempt = setOf("game"))
+        val state = engine.state(t("11:01"))
+        assertEquals(minutes(20), state.remaining)
+        assertTrue(state.blocked)
         assertNull(state.warningMinutes)
+    }
+
+    @Test
+    fun `이어서 판단할 때는 마지막으로 읽은 뒤의 이벤트만 읽는다`() = runTest {
+        val engine = engine(FakeStore(setUp))
+        engine.tick(t("12:00"))
+        source.requests.clear()
+        engine.tick(t("12:01"))
+        assertEquals(listOf(t("12:00") to t("12:01")), source.requests)
+    }
+
+    @Test
+    fun `사용일을 바꾸는 사이에 화면이 바꾼 설정을 덮어쓰지 않는다`() = runTest {
+        val store = FakeStore(setUp)
+        store.beforeNextUpdate = { it.copy(limit = LimitState(hours(1), null)) }
+        assertEquals(hours(1), engine(store).state(t("12:00")).limit)
     }
 
     @Test
@@ -331,18 +384,26 @@ class LimitEngineTest {
 }
 
 private class FakeStore(var saved: Persisted) : SettingsStore {
+    /** 다음 저장 직전에 다른 곳에서 일어난 설정 변경. */
+    var beforeNextUpdate: (Persisted) -> Persisted = { it }
+
     override suspend fun load(): Persisted = saved
 
     override suspend fun update(transform: (Persisted) -> Persisted) {
-        saved = transform(saved)
+        val changed = beforeNextUpdate(saved)
+        beforeNextUpdate = { it }
+        saved = transform(changed)
     }
 }
 
 /** 안드로이드처럼 [from, to)의 이벤트를 돌려주고, 빈 구간이면 `null`을 돌려준다. */
 private class FakeSource : EventSource {
     val events = mutableListOf<UsageEvent>()
+    val requests = mutableListOf<Pair<Instant, Instant>>()
     var denied = false
 
-    override fun events(from: Instant, to: Instant): List<UsageEvent>? =
-        if (denied || from >= to) null else events.filter { it.time >= from && it.time < to }
+    override fun events(from: Instant, to: Instant): List<UsageEvent>? {
+        requests += from to to
+        return if (denied || from >= to) null else events.filter { it.time >= from && it.time < to }
+    }
 }
