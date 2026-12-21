@@ -335,14 +335,15 @@ class LimitEngineTest {
     }
 
     @Test
-    fun `차단된 뒤 다시 계산한 남은 시간이 있어도 사전 경고를 내지 않는다`() = runTest {
+    fun `차단된 뒤 다시 계산한 사용 시간이 일일 한도보다 작아져도 남은 시간은 0이고 사전 경고를 내지 않는다`() = runTest {
         val engine = engine(FakeStore(setUp))
         use("web", t("08:00"), t("10:40"))
         open("game", t("10:40"))
         assertTrue(engine.state(t("11:00")).blocked)
         roles = roles.copy(alwaysExempt = setOf("game"))
         val state = engine.state(t("11:01"))
-        assertEquals(minutes(20), state.remaining)
+        assertEquals(minutes(160), state.usage)
+        assertEquals(Duration.ZERO, state.remaining)
         assertTrue(state.blocked)
         assertNull(state.warningMinutes)
     }

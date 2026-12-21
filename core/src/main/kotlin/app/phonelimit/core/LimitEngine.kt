@@ -38,6 +38,7 @@ data class EngineState(
     val day: UsageDay,
     val usage: Duration,
     val limit: Duration,
+    /** 차단 중이면 항상 0이다. 그래서 [usage]와 더해도 [limit]보다 작을 수 있다. */
     val remaining: Duration,
     val blocked: Boolean,
     /** 지금 차단 화면을 덮어야 하는가. */
@@ -94,7 +95,7 @@ class LimitEngine(
         if (blocked && !wasBlocked) store.update { it.copy(lastBlockedDay = day.start) }
 
         val usage = lastUsage ?: if (blocked) limit else Duration.ZERO
-        val remaining = maxOf(limit - usage, Duration.ZERO)
+        val remaining = if (blocked) Duration.ZERO else maxOf(limit - usage, Duration.ZERO)
         val warning = if (blocked) null else BlockRules.dueWarning(remaining, saved.firedWarnings)
         if (warning != null) store.update { it.copy(firedWarnings = warning.fired, firedDay = day.start) }
 
