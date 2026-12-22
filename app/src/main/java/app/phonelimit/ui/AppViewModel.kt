@@ -10,6 +10,7 @@ import app.phonelimit.core.AppClassifier
 import app.phonelimit.core.Config
 import app.phonelimit.core.CurrentSettings
 import app.phonelimit.core.ExemptListing
+import app.phonelimit.core.LimitInput
 import app.phonelimit.core.Persisted
 import app.phonelimit.core.SettingsRepository
 import app.phonelimit.core.UsageDay
@@ -46,8 +47,8 @@ data class OnboardingDraft(
     /** 지난 평균. 알 수 없으면 `null`이다. */
     val average: Duration? = null,
     val suggested: Duration? = null,
-    /** 일일 한도. 제안값을 아직 구하지 않았으면 `null`이다. */
-    val limit: Duration? = null,
+    /** 일일 한도로 입력한 글자. 제안값을 아직 구하지 않았으면 `null`이다. */
+    val limitInput: LimitInput? = null,
 ) {
     /** 지금 보여 줄 단계. 도중에 필수 권한이 꺼지면 다시 켤 때까지 권한 단계로 돌아간다. */
     fun shownStep(requiredGranted: Boolean): OnboardingStep =
@@ -103,22 +104,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun goTo(step: OnboardingStep) {
         draft = draft.copy(step = step)
-        if (step == OnboardingStep.LIMIT && draft.limit == null) suggestLimit()
+        if (step == OnboardingStep.LIMIT && draft.limitInput == null) suggestLimit()
     }
 
     fun toggleDraftExempt(pkg: String) {
         draft = draft.copy(exempt = if (pkg in draft.exempt) draft.exempt - pkg else draft.exempt + pkg)
     }
 
-    fun setDraftLimit(limit: Duration) {
-        draft = draft.copy(limit = limit)
+    fun setDraftLimit(input: LimitInput) {
+        draft = draft.copy(limitInput = input)
     }
 
     fun completeOnboarding() {
-        val limit = draft.limit ?: return
+        val limit = draft.limitInput?.limit ?: return
         viewModelScope.launch {
-            repository.completeOnboarding(limit, draft.exempt)
-            LimitService.start(getApplication())
+            val rejection = repository.completeOnboarding(limit, draft.exempt)
+            if (rejection == null) LimitService.start(getApplication())
         }
     }
 
@@ -143,7 +144,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             val suggested = suggestedLimit(average)
             // 뒤로 갔다 다시 들어오면 계산이 겹칠 수 있다. 그사이 조절한 값을 덮지 않는다.
-            if (draft.limit == null) draft = draft.copy(average = average, suggested = suggested, limit = suggested)
+            if (draft.limitInput == null) {
+                draft = draft.copy(average = average, suggested = suggested, limitInput = LimitInput.of(suggested))
+            }
         }
     }
 

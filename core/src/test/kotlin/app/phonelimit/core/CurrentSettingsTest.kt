@@ -87,4 +87,10 @@ class CurrentSettingsTest {
         assertEquals(hours(4), current(reserved)?.initialRequest)
         assertEquals(hours(3), current(notReserved)?.initialRequest)
     }
+
+    @Test
+    fun `받을 수 없는 값은 분류하지 않는다`() {
+        assertNull(current(reserved)?.limitChange(minutes(14)))
+        assertNull(current(reserved)?.limitChange(minutes(1441)))
+    }
 }

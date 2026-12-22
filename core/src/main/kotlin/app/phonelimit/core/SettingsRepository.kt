@@ -10,21 +10,28 @@ class SettingsRepository(
     private val clock: () -> Instant,
     private val zone: () -> ZoneId,
 ) {
-    /** 첫 설정의 값은 즉시 유효하다. 이미 마쳤으면 아무것도 하지 않는다. 다시 밟아 한도를 올릴 수 없어야 한다. */
-    suspend fun completeOnboarding(limit: Duration, exempt: Set<String>) = store.update {
-        if (it.onboardingCompleted()) {
-            it
-        } else {
-            it.copy(
-                onboarded = true,
-                limit = LimitState(limit, null),
-                exemptChanges = listOf(ExemptChange(Instant.EPOCH, exempt)),
-            )
+    /**
+     * 첫 설정의 값은 즉시 유효하다. 이미 마쳤으면 아무것도 하지 않는다. 다시 밟아 한도를 올릴 수 없어야 한다.
+     * 받을 수 없는 일일 한도이면 저장하지 않고 이유를 돌려준다.
+     */
+    suspend fun completeOnboarding(limit: Duration, exempt: Set<String>): LimitRejection? = ifAllowed(limit) {
+        store.update {
+            if (it.onboardingCompleted()) {
+                it
+            } else {
+                it.copy(
+                    onboarded = true,
+                    limit = LimitState(limit, null),
+                    exemptChanges = listOf(ExemptChange(Instant.EPOCH, exempt)),
+                )
+            }
         }
     }
 
-    suspend fun changeLimit(requested: Duration) =
+    /** 받을 수 없는 일일 한도이면 저장하지 않고 이유를 돌려준다. */
+    suspend fun changeLimit(requested: Duration): LimitRejection? = ifAllowed(requested) {
         updateLimit { LimitRules.change(it, requested, clock(), zone()) }
+    }
 
     /** 적용 시각이 지난 예약은 이미 현재 값이므로 취소되지 않는다. */
     suspend fun cancelPendingLimit() =
@@ -38,6 +45,12 @@ class SettingsRepository(
 
     suspend fun cancelPendingExempt(pkg: String) =
         updateExempt { ExemptRules.cancelPendingAdd(it, pkg, clock()) }
+
+    private inline fun ifAllowed(limit: Duration, save: () -> Unit): LimitRejection? {
+        val rejection = LimitRange.rejectionOf(limit)
+        if (rejection == null) save()
+        return rejection
+    }
 
     private suspend fun updateLimit(change: (LimitState) -> LimitState) =
         store.update { it.copy(limit = it.limit?.let(change)) }
@@ -65,6 +78,5 @@ class SettingsRepository(
 fun suggestedLimit(average: Duration?): Duration {
     if (average == null) return Config.DEFAULT_LIMIT
     val minutes = (average.toMinutes() * Config.SUGGESTION_RATIO).toLong()
-    return Duration.ofMinutes(minutes - minutes % Config.LIMIT_STEP_MINUTES)
-        .coerceIn(Config.MIN_LIMIT, Config.MAX_LIMIT)
+    return LimitRange.nearest(Duration.ofMinutes(minutes - minutes % Config.LIMIT_STEP_MINUTES))
 }
