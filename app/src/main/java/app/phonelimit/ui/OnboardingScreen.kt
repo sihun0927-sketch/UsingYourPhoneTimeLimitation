@@ -33,7 +33,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.phonelimit.core.Config
+import app.phonelimit.core.PermissionProblem
 import app.phonelimit.data.Permissions
+import app.phonelimit.text.DEVICE_ADMIN_REASON
 import app.phonelimit.text.formatDuration
 
 /** 첫 설정. 권한 켜기, 예외 앱 고르기, 일일 한도 정하기를 차례로 거친다. */
@@ -59,6 +61,9 @@ private fun PermissionStep(model: AppViewModel, modifier: Modifier) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val status = model.permissions
+    val open = { problem: PermissionProblem ->
+        context.startActivity(Permissions.permissionIntent(context, problem))
+    }
     val askable = { activity != null && activity.shouldShowRequestPermissionRationale(NOTIFICATIONS) }
     var askableBefore by rememberSaveable { mutableStateOf(false) }
     val requestNotifications =
@@ -66,26 +71,29 @@ private fun PermissionStep(model: AppViewModel, modifier: Modifier) {
             model.refresh()
             // 두 번 거부하면 시스템이 권한 창을 띄우지 않고 바로 거부로 답한다. 그때는 설정 화면에서 켜야 한다.
             if (!granted && !askableBefore && !askable()) {
-                context.startActivity(Permissions.notificationSettingsIntent(context))
+                open(PermissionProblem.NOTIFICATIONS)
             }
         }
 
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("권한 켜기", style = MaterialTheme.typography.headlineMedium)
         PermissionRow("사용 정보 접근", "사용 시간을 재는 데 씁니다.", status.usageAccess) {
-            context.startActivity(Permissions.usageAccessIntent(context))
+            open(PermissionProblem.USAGE_ACCESS)
         }
         PermissionRow(
             "다른 앱 위에 표시",
             "차단 화면을 띄우는 데 씁니다. 앱 목록이 열리면 폰 사용 한도를 찾아 켜 주세요.",
             status.overlay,
-        ) { context.startActivity(Permissions.overlayIntent(context)) }
+        ) { open(PermissionProblem.OVERLAY) }
         PermissionRow("PiP 허용", "차단 중에 다른 앱의 PiP 화면을 밀어내는 데 씁니다.", status.pip) {
-            context.startActivity(Permissions.pipIntent(context))
+            open(PermissionProblem.PIP)
         }
         PermissionRow("알림", "남은 사용 시간과 사전 경고를 보여 주는 데 씁니다.", status.notifications) {
             askableBefore = askable()
             requestNotifications.launch(NOTIFICATIONS)
+        }
+        PermissionRow("기기 관리자", DEVICE_ADMIN_REASON, status.deviceAdmin) {
+            open(PermissionProblem.DEVICE_ADMIN)
         }
         PermissionRow(
             "배터리 최적화 제외 (권장)",

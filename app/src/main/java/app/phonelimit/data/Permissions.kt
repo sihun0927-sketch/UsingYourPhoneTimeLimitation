@@ -3,6 +3,8 @@ package app.phonelimit.data
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,11 +13,22 @@ import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import app.phonelimit.core.PermissionProblem
+import app.phonelimit.text.DEVICE_ADMIN_REASON
+
+// 시스템 설정이 받는 동작이지만 `Settings`가 상수로 공개하지 않는다.
+private const val ACTION_PICTURE_IN_PICTURE_SETTINGS = "android.settings.PICTURE_IN_PICTURE_SETTINGS"
+
+/** 꺼진 권한을 켜는 설정 화면의 동작. */
+internal val PermissionProblem.settingsAction: String
+    get() = when (this) {
+        PermissionProblem.USAGE_ACCESS -> Settings.ACTION_USAGE_ACCESS_SETTINGS
+        PermissionProblem.OVERLAY -> Settings.ACTION_MANAGE_OVERLAY_PERMISSION
+        PermissionProblem.PIP -> ACTION_PICTURE_IN_PICTURE_SETTINGS
+        PermissionProblem.NOTIFICATIONS -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
+        PermissionProblem.DEVICE_ADMIN -> DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN
+    }
 
 object Permissions {
-    // 시스템 설정이 받는 동작이지만 `Settings`가 상수로 공개하지 않는다.
-    private const val ACTION_PICTURE_IN_PICTURE_SETTINGS = "android.settings.PICTURE_IN_PICTURE_SETTINGS"
-
     fun hasUsageAccess(c: Context): Boolean {
         val mode = c.getSystemService(AppOpsManager::class.java).checkOpNoThrow(
             AppOpsManager.OPSTR_GET_USAGE_STATS,
@@ -46,6 +59,9 @@ object Permissions {
     fun canNotify(c: Context): Boolean =
         c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    fun isDeviceAdmin(c: Context): Boolean =
+        c.getSystemService(DevicePolicyManager::class.java).isAdminActive(deviceAdmin(c))
+
     fun ignoresBatteryOptimizations(c: Context): Boolean =
         c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
 
@@ -55,46 +71,35 @@ object Permissions {
         overlay = canOverlay(c),
         pip = canPip(c),
         notifications = canNotify(c),
+        deviceAdmin = isDeviceAdmin(c),
         battery = ignoresBatteryOptimizations(c),
     )
 
-    /** 꺼진 권한을 켜는 설정 화면. */
-    fun permissionIntent(c: Context, problem: PermissionProblem): Intent = when (problem) {
-        PermissionProblem.USAGE_ACCESS -> usageAccessIntent(c)
-        PermissionProblem.OVERLAY -> overlayIntent(c)
-        PermissionProblem.PIP -> pipIntent(c)
-        PermissionProblem.NOTIFICATIONS -> notificationSettingsIntent(c)
-    }
-
-    /** 이 앱의 항목을 바로 연다. 그 화면이 없는 기기에서는 전체 목록을 연다. */
-    fun usageAccessIntent(c: Context): Intent {
-        val direct = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, packageUri(c))
-        return if (direct.resolveActivity(c.packageManager) != null) {
-            direct
-        } else {
-            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+    /** 꺼진 권한을 켜는 설정 화면. 기기 관리자의 화면은 액티비티에서만 열 수 있다. */
+    fun permissionIntent(c: Context, problem: PermissionProblem): Intent {
+        val action = problem.settingsAction
+        return when (problem) {
+            PermissionProblem.USAGE_ACCESS, PermissionProblem.PIP -> appOrListIntent(c, action)
+            PermissionProblem.OVERLAY -> Intent(action, packageUri(c))
+            PermissionProblem.NOTIFICATIONS -> Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
+            PermissionProblem.DEVICE_ADMIN -> Intent(action)
+                .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, deviceAdmin(c))
+                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, DEVICE_ADMIN_REASON)
         }
     }
 
-    fun overlayIntent(c: Context): Intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri(c))
-
     /** 이 앱의 항목을 바로 연다. 그 화면이 없는 기기에서는 전체 목록을 연다. */
-    fun pipIntent(c: Context): Intent {
-        val direct = Intent(ACTION_PICTURE_IN_PICTURE_SETTINGS, packageUri(c))
-        return if (direct.resolveActivity(c.packageManager) != null) {
-            direct
-        } else {
-            Intent(ACTION_PICTURE_IN_PICTURE_SETTINGS)
-        }
+    private fun appOrListIntent(c: Context, action: String): Intent {
+        val direct = Intent(action, packageUri(c))
+        return if (direct.resolveActivity(c.packageManager) != null) direct else Intent(action)
     }
-
-    fun notificationSettingsIntent(c: Context): Intent =
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
 
     // 스토어에 올리지 않으므로 스토어 정책 경고는 해당하지 않는다.
     @SuppressLint("BatteryLife")
     fun batteryIntent(c: Context): Intent =
         Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri(c))
+
+    private fun deviceAdmin(c: Context) = ComponentName(c, DeviceAdmin::class.java)
 
     private fun packageUri(c: Context): Uri = Uri.fromParts("package", c.packageName, null)
 }

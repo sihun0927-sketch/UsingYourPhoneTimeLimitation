@@ -180,6 +180,28 @@ class LimitLoopTest {
     }
 
     @Test
+    fun `기기 관리자가 꺼진 순간에도 권한 안내를 한 번 띄우고 돌아오면 거둔다`() = runTest {
+        start(FakeJudge(normal))
+        effects.deviceAdmin = false
+        nextJudgement()
+        nextJudgement()
+        assertEquals(listOf("안내 거두기", "안내 띄우기 DEVICE_ADMIN"), effects.guides())
+        effects.deviceAdmin = true
+        nextJudgement()
+        nextJudgement()
+        assertEquals(listOf("안내 거두기", "안내 띄우기 DEVICE_ADMIN", "안내 거두기"), effects.guides())
+    }
+
+    @Test
+    fun `기기 관리자가 꺼져 있어도 덮고 밀어낸다`() = runTest {
+        effects.deviceAdmin = false
+        start(FakeJudge(covering, covering.copy(cover = false, pushOut = true)))
+        assertEquals(listOf("올리기 2026-12-20T19:00:00Z"), effects.overlay())
+        nextJudgement()
+        assertEquals(1, effects.log.count { it == "밀어내기" })
+    }
+
+    @Test
     fun `측정이 멈춘 순간 권한 안내를 한 번 띄우고 돌아오면 거둔다`() = runTest {
         val stopped = normal.copy(measuring = false)
         start(FakeJudge(normal, stopped, stopped, normal, normal))
@@ -365,6 +387,7 @@ private class RecordingEffects : Effects {
     val log = mutableListOf<String>()
     var canOverlay = true
     var canPip = true
+    var deviceAdmin = true
     var onEffect: () -> Unit = {}
 
     fun warnings() = log.filter { it.startsWith("사전 경고") }
@@ -380,6 +403,7 @@ private class RecordingEffects : Effects {
     override fun hidePermissionGuide() = record("안내 거두기")
     override fun canOverlay(): Boolean = canOverlay
     override fun canPip(): Boolean = canPip
+    override fun isDeviceAdmin(): Boolean = deviceAdmin
 
     private fun record(effect: String) {
         onEffect()

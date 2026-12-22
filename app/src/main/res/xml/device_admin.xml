@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 기기 관리자로 요구하는 정책은 없다. -->
+<device-admin>
+    <uses-policies />
+</device-admin>

@@ -7,7 +7,14 @@ import org.junit.Test
 
 class PermissionStatusTest {
     private val allOn =
-        PermissionStatus(usageAccess = true, overlay = true, pip = true, notifications = true, battery = true)
+        PermissionStatus(
+            usageAccess = true,
+            overlay = true,
+            pip = true,
+            notifications = true,
+            deviceAdmin = true,
+            battery = true,
+        )
 
     @Test
     fun `필수 권한이 꺼지면 그 권한의 문제가 된다`() {
@@ -15,6 +22,7 @@ class PermissionStatusTest {
         assertEquals(PermissionProblem.OVERLAY, allOn.copy(overlay = false).problem)
         assertEquals(PermissionProblem.PIP, allOn.copy(pip = false).problem)
         assertEquals(PermissionProblem.NOTIFICATIONS, allOn.copy(notifications = false).problem)
+        assertEquals(PermissionProblem.DEVICE_ADMIN, allOn.copy(deviceAdmin = false).problem)
     }
 
     @Test
