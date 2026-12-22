@@ -168,14 +168,15 @@ class LimitLoopTest {
 
     @Test
     fun `PiP 허용이 꺼진 순간에도 권한 안내를 한 번 띄우고 돌아오면 거둔다`() = runTest {
-        effects.canPip = false
         start(FakeJudge(normal))
+        effects.canPip = false
         nextJudgement()
-        assertEquals(listOf("안내 띄우기 PIP"), effects.guides())
+        nextJudgement()
+        assertEquals(listOf("안내 거두기", "안내 띄우기 PIP"), effects.guides())
         effects.canPip = true
         nextJudgement()
         nextJudgement()
-        assertEquals(listOf("안내 띄우기 PIP", "안내 거두기"), effects.guides())
+        assertEquals(listOf("안내 거두기", "안내 띄우기 PIP", "안내 거두기"), effects.guides())
     }
 
     @Test

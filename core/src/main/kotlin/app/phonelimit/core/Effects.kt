@@ -26,7 +26,7 @@ interface Effects {
     /** 권한 안내를 거둔다. */
     fun hidePermissionGuide()
 
-    /** 차단 화면을 덮고 밀어낼 권한이 있는지. */
+    /** 다른 앱 위에 표시가 켜져 있는지. 꺼져 있으면 덮을 수도 밀어낼 수도 없다. */
     fun canOverlay(): Boolean
 
     /** 이 앱의 PiP 허용이 켜져 있는지. 꺼져 있으면 밀어낼 수 없다. */
