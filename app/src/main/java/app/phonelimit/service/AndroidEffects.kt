@@ -38,4 +38,6 @@ class AndroidEffects(private val context: Context) : Effects {
     override fun hidePermissionGuide() = Notifications.cancelPermissionNeeded(context)
 
     override fun canOverlay(): Boolean = Permissions.canOverlay(context)
+
+    override fun canPip(): Boolean = Permissions.canPip(context)
 }

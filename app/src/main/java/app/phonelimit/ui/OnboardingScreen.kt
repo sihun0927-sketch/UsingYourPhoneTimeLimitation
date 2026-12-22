@@ -80,6 +80,9 @@ private fun PermissionStep(model: AppViewModel, modifier: Modifier) {
             "차단 화면을 띄우는 데 씁니다. 앱 목록이 열리면 폰 사용 한도를 찾아 켜 주세요.",
             status.overlay,
         ) { context.startActivity(Permissions.overlayIntent(context)) }
+        PermissionRow("PiP 허용", "차단 중에 다른 앱의 PiP 화면을 밀어내는 데 씁니다.", status.pip) {
+            context.startActivity(Permissions.pipIntent(context))
+        }
         PermissionRow("알림", "남은 사용 시간과 사전 경고를 보여 주는 데 씁니다.", status.notifications) {
             askableBefore = askable()
             requestNotifications.launch(NOTIFICATIONS)

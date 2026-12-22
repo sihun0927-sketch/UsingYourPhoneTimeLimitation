@@ -65,13 +65,15 @@ class LimitLoop(
         }
 
         val canOverlay = effects.canOverlay()
+        val canPip = effects.canPip()
         if (result.cover && canOverlay) effects.showOverlay(result.day.end) else effects.hideOverlay()
-        if (result.pushOut && canOverlay) effects.pushOutPip()
+        if (result.pushOut && canOverlay && canPip) effects.pushOutPip()
         if (result.warningMinutes != null && result.remaining != null) effects.warn(result.remaining)
         guidePermission(
             PermissionProblem.of(
                 usageAccess = result.measuring,
                 overlay = canOverlay,
+                pip = canPip,
                 // 알림이 꺼져 있으면 권한 안내도 보낼 수 없어, 여기서는 따지지 않는다.
                 notifications = true,
             ),
