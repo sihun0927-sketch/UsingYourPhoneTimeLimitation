@@ -31,4 +31,13 @@ object Config {
 
     /** 사용일 시작 때의 화면과 앱 상태를 알아내려고 그 전으로 거슬러 읽는 시간. */
     val STATE_LOOKBACK: Duration = Duration.ofHours(12)
+
+    /** 재개된 화면 없이 일시정지된 화면으로만 보인 지 이만큼 지나면 PiP 화면으로 본다. 그냥 떠난 앱도 멈춤이 1~3초 늦게 기록된다. */
+    val PUSH_OUT_DELAY: Duration = Duration.ofSeconds(3)
+
+    /** 밀어낸 뒤에도 같은 화면이 남아 있을 때 다시 밀어내는 간격. */
+    val PUSH_OUT_RETRY_INTERVAL: Duration = Duration.ofSeconds(10)
+
+    /** 밀어내기용 화면을 PiP 화면으로 띄워 두는 시간. */
+    const val PUSH_OUT_SHOW_MS = 800L
 }

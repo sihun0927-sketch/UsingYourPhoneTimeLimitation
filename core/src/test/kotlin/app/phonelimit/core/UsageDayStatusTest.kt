@@ -15,9 +15,9 @@ class UsageDayStatusTest {
         remaining = Duration.ofHours(2),
         blocked = false,
         cover = false,
+        pushOut = false,
         warningMinutes = null,
         measuring = true,
-        foreground = null,
     )
     private val blocked = counting.copy(usage = Duration.ofMinutes(200), remaining = Duration.ZERO, blocked = true)
 

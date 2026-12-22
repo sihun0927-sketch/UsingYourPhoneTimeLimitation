@@ -66,6 +66,7 @@ class LimitLoop(
 
         val canOverlay = effects.canOverlay()
         if (result.cover && canOverlay) effects.showOverlay(result.day.end) else effects.hideOverlay()
+        if (result.pushOut && canOverlay) effects.pushOutPip()
         if (result.warningMinutes != null && result.remaining != null) effects.warn(result.remaining)
         guidePermission(
             PermissionProblem.of(

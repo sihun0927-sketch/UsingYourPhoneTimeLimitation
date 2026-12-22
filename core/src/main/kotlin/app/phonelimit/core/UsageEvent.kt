@@ -7,8 +7,15 @@ sealed interface UsageEvent {
     val time: Instant
 }
 
-data class AppResumed(override val time: Instant, val pkg: String) : UsageEvent
-data class AppPaused(override val time: Instant, val pkg: String) : UsageEvent
+/** 앱의 화면 하나가 재개됐다. [cls]는 그 화면의 클래스 이름이다. */
+data class AppResumed(override val time: Instant, val pkg: String, val cls: String) : UsageEvent
+
+/** 화면이 일시정지됐다. PiP 화면처럼 계속 보일 수 있다. */
+data class AppPaused(override val time: Instant, val pkg: String, val cls: String) : UsageEvent
+
+/** 화면이 멈춰 더는 보이지 않는다. */
+data class AppStopped(override val time: Instant, val pkg: String, val cls: String) : UsageEvent
+
 data class ScreenOn(override val time: Instant) : UsageEvent
 data class ScreenOff(override val time: Instant) : UsageEvent
 data class KeyguardShown(override val time: Instant) : UsageEvent
