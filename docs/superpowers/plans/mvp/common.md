@@ -24,7 +24,7 @@
 - `core`는 안드로이드가 아닌 순수 Kotlin 라이브러리(kotlinx-coroutines, kotlinx-serialization)에는 의존할 수 있다. 저장값 타입(`Persisted`와 그 안의 타입)은 `core`에 두고 직렬화 표시도 `core`에서 한다. `data`에 저장용 타입을 따로 두지 않는다.
 - 인터넷 권한은 테스트가 강제한다. 어느 빌드 변형이든 병합된 매니페스트에 `INTERNET` 권한이 있으면 아래 단위 테스트 명령이 실패한다. 라이브러리가 끌고 들어온 권한도 잡도록 소스 매니페스트가 아니라 병합 결과를 검사한다. 데이터는 폰 안에만 둔다.
 - 코드 검토에서 판단할 규칙(숫자 상수의 위치, 패키지 이름을 코드에 고정하지 않기, 화면 문구의 언어와 용어)은 `CODING_STANDARDS.md`에 있다.
-- 차단 화면에는 연장, 해제, 비상용 조작이 없다. 앱은 자신의 삭제나 강제 종료를 막는 기능을 넣지 않는다.
+- 차단 화면에는 연장, 해제, 비상용 조작이 없다. 탈출구는 이 앱의 삭제 하나이고, 앱은 이것을 막는 기능을 넣지 않는다. 설정의 `강제 중지`와 "실행 중인 앱"의 `중지`는 기기 관리자로 막는다(`docs/adr/0003-device-admin-leaves-delete-as-only-exit.md`).
 - 저장소 규칙은 `docs/agents/git-workflow.md`를 따른다. 아래 "PR 묶음"마다 이미 있는 이슈 하나에 브랜치 하나, PR 하나를 만들고, PR을 연 뒤 본인의 병합을 기다린다. 커밋 메시지는 `<type>: <한국어 요약>`.
 - 단위 테스트 명령: `./gradlew :core:test :app:testDebugUnitTest`. 빌드 명령: `./gradlew :app:assembleDebug`. 기기 설치: `./gradlew :app:installDebug`.
 
