@@ -50,12 +50,12 @@ data class EngineState(
     val blocked: Boolean,
     /** 지금 차단 화면을 덮어야 하는가. */
     val cover: Boolean,
+    /** 지금 PiP 화면을 밀어내야 하는가. 참이면 [cover]는 거짓이다. */
+    val pushOut: Boolean,
     /** 지금 낼 사전 경고의 시점(분). */
     val warningMinutes: Int?,
     /** 거짓이면 사용 기록을 읽지 못해 [usage]가 지금 값이 아니다. */
     val measuring: Boolean,
-    /** 화면에 떠 있는 현재 앱. 화면이 꺼졌거나 잠겨 있거나 사용 기록을 읽지 못하면 `null`이다. */
-    val foreground: String?,
 )
 
 /** 지금 차단인지를 사용 기록과 저장된 설정으로 판단한다. */
@@ -70,6 +70,9 @@ class LimitEngine(
 
     /** [currentDay]에서 마지막으로 계산한 사용 시간. */
     private var lastUsage: Duration? = null
+
+    /** 마지막 밀어내기. */
+    private var lastPushOut: PushOut? = null
 
     /** 첫 설정 전이면 `null`이다. */
     suspend fun tick(now: Instant): EngineState? {
@@ -106,21 +109,22 @@ class LimitEngine(
         val warning = if (blocked) null else remaining?.let { BlockRules.dueWarning(it, saved.firedWarnings) }
         if (warning != null) store.update { it.copy(firedWarnings = warning.fired, firedDay = day.start) }
 
+        val visible = snapshot?.visible.orEmpty()
+        val classifier = AppClassifier(roles)
+        val inPip = BlockRules.appsToPushOut(blocked, visible, settings.exempt, classifier, now)
+        val pushOut = BlockRules.isPushOutDue(inPip, lastPushOut, now)
+        if (pushOut) lastPushOut = PushOut(now, inPip)
+
         return EngineState(
             day = day,
             usage = usage,
             limit = limit,
             remaining = remaining,
             blocked = blocked,
-            cover = BlockRules.shouldCover(
-                blocked,
-                snapshot?.foreground,
-                settings.exempt,
-                AppClassifier(roles),
-            ),
+            cover = BlockRules.shouldCover(blocked, visible, settings.exempt, classifier),
+            pushOut = pushOut,
             warningMinutes = warning?.thresholdMinutes,
             measuring = snapshot != null,
-            foreground = snapshot?.foreground,
         )
     }
 

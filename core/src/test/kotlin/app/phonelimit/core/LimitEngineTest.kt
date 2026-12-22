@@ -38,9 +38,14 @@ class LimitEngineTest {
 
     private suspend fun LimitEngine.state(now: Instant): EngineState = checkNotNull(tick(now))
 
+    /** [at]에 [from]을 떠나 [to]로 옮겨 간다. */
+    private fun switch(from: String, to: String, at: Instant) {
+        source.events += listOf(paused(at, from), resumed(at, to), stopped(at, from))
+    }
+
     /** [from]에 화면을 켜 [pkg]를 쓰기 시작한다. */
     private fun open(pkg: String, from: Instant) {
-        source.events += listOf(ScreenOn(from), KeyguardHidden(from), AppResumed(from, pkg))
+        source.events += listOf(ScreenOn(from), KeyguardHidden(from), resumed(from, pkg))
     }
 
     private fun use(pkg: String, from: Instant, to: Instant) {
@@ -65,9 +70,9 @@ class LimitEngineTest {
             remaining = hours(1),
             blocked = false,
             cover = false,
+            pushOut = false,
             warningMinutes = null,
             measuring = true,
-            foreground = "game",
         )
         assertEquals(expected, engine(FakeStore(setUp)).tick(t("11:00")))
     }
@@ -87,11 +92,10 @@ class LimitEngineTest {
     @Test
     fun `차단 중 예외 앱은 덮지 않는다`() = runTest {
         open("game", t("09:00"))
-        source.events += AppResumed(t("12:01"), "maps")
+        switch("game", "maps", t("12:01"))
         val state = engine(FakeStore(setUp)).state(t("12:02"))
         assertTrue(state.blocked)
         assertFalse(state.cover)
-        assertEquals("maps", state.foreground)
         assertEquals(minutes(181), state.usage)
         assertEquals(Duration.ZERO, state.remaining)
     }
@@ -99,10 +103,59 @@ class LimitEngineTest {
     @Test
     fun `차단 중 홈 화면은 덮지 않는다`() = runTest {
         open("game", t("09:00"))
-        source.events += AppResumed(t("12:01"), "launcher")
+        switch("game", "launcher", t("12:01"))
         val state = engine(FakeStore(setUp)).state(t("12:02"))
         assertTrue(state.blocked)
         assertFalse(state.cover)
+    }
+
+    /** 차단된 뒤 [pkg] 위에 game을 PiP 화면으로 남긴다. */
+    private fun leaveInPip(pkg: String, at: Instant) {
+        source.events += listOf(paused(at, "game"), resumed(at, pkg))
+    }
+
+    @Test
+    fun `차단 중 PiP 화면은 덮지 않고 일시정지된 지 3초부터 밀어낸다`() = runTest {
+        val engine = engine(FakeStore(setUp))
+        open("game", t("09:00"))
+        leaveInPip("maps", t("12:01:00"))
+        assertFalse(engine.state(t("12:01:02")).pushOut)
+        val state = engine.state(t("12:01:03"))
+        assertTrue(state.pushOut)
+        assertFalse(state.cover)
+    }
+
+    @Test
+    fun `밀어낸 뒤에도 같은 화면이 보이면 10초마다 다시 밀어낸다`() = runTest {
+        val engine = engine(FakeStore(setUp))
+        open("game", t("09:00"))
+        leaveInPip("launcher", t("12:01:00"))
+        val pushedAt = (1L..30L).filter { engine.state(t("12:01:00").plusSeconds(it)).pushOut }
+        assertEquals(listOf(3L, 13L, 23L), pushedAt)
+    }
+
+    @Test
+    fun `밀어낸 뒤 새로 생긴 PiP 화면은 앞의 간격을 기다리지 않고 밀어낸다`() = runTest {
+        val engine = engine(FakeStore(setUp))
+        open("game", t("09:00"))
+        leaveInPip("launcher", t("12:01:00"))
+        assertTrue(engine.state(t("12:01:03")).pushOut)
+        source.events += listOf(
+            stopped(t("12:01:04"), "game"),
+            resumed(t("12:01:05"), "game"),
+            paused(t("12:01:06"), "game"),
+        )
+        assertFalse(engine.state(t("12:01:08")).pushOut)
+        assertTrue(engine.state(t("12:01:09")).pushOut)
+    }
+
+    @Test
+    fun `시계가 뒤로 가도 PiP 화면을 다시 밀어낸다`() = runTest {
+        val engine = engine(FakeStore(setUp))
+        open("game", t("09:00"))
+        leaveInPip("launcher", t("12:01:00"))
+        assertTrue(engine.state(t("12:30:00")).pushOut)
+        assertTrue(engine.state(t("12:10:00")).pushOut)
     }
 
     @Test
@@ -111,7 +164,8 @@ class LimitEngineTest {
         val first = engine(store)
         open("game", t("09:00"))
         first.tick(t("10:00"))
-        source.events += listOf(AppResumed(t("10:30"), "maps"), AppResumed(t("11:00"), "game"))
+        switch("game", "maps", t("10:30"))
+        switch("maps", "game", t("11:00"))
         assertEquals(hours(2), first.state(t("11:30")).usage)
         val before = first.state(t("12:40"))
         assertEquals(minutes(190), before.usage)
@@ -236,7 +290,7 @@ class LimitEngineTest {
         assertFalse(denied.measuring)
         assertTrue(denied.blocked)
         assertFalse(denied.cover)
-        assertNull(denied.foreground)
+        assertFalse(denied.pushOut)
         assertEquals(hours(3), denied.usage)
         assertEquals(Duration.ZERO, denied.remaining)
 
@@ -343,7 +397,7 @@ class LimitEngineTest {
         val store = FakeStore(setUp)
         val engine = engine(store)
         open("game", t("09:00"))
-        source.events += AppResumed(t("12:01"), "maps")
+        switch("game", "maps", t("12:01"))
         assertFalse(engine.state(t("12:02")).cover)
         store.update { it.copy(exemptChanges = ExemptRules.remove(it.exemptChanges, "maps", t("12:03"))) }
         assertTrue(engine.state(t("12:04")).cover)

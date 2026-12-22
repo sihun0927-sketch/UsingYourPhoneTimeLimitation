@@ -30,9 +30,9 @@ class LimitLoopTest {
         remaining = Duration.ofHours(2),
         blocked = false,
         cover = false,
+        pushOut = false,
         warningMinutes = null,
         measuring = true,
-        foreground = "game",
     )
     // 한도감소변경 직후에는 남은 시간이 시점보다 짧을 수 있다.
     private val warning = normal.copy(remaining = Duration.ofMinutes(20), warningMinutes = 30)
@@ -127,6 +127,25 @@ class LimitLoopTest {
         effects.canOverlay = false
         nextJudgement()
         assertEquals(listOf("내리기", "내리기"), effects.overlay())
+    }
+
+    @Test
+    fun `밀어내라는 결과마다 한 번 밀어내고 차단 화면은 올리지 않는다`() = runTest {
+        val pushing = covering.copy(cover = false, pushOut = true)
+        start(FakeJudge(pushing, covering.copy(cover = false), pushing))
+        assertEquals(1, effects.log.count { it == "밀어내기" })
+        nextJudgement()
+        assertEquals(1, effects.log.count { it == "밀어내기" })
+        nextJudgement()
+        assertEquals(2, effects.log.count { it == "밀어내기" })
+        assertEquals(List(3) { "내리기" }, effects.overlay())
+    }
+
+    @Test
+    fun `다른 앱 위에 표시할 권한이 없으면 밀어내지 않는다`() = runTest {
+        effects.canOverlay = false
+        start(FakeJudge(covering.copy(cover = false, pushOut = true)))
+        assertEquals(0, effects.log.count { it == "밀어내기" })
     }
 
     @Test
@@ -324,6 +343,7 @@ private class RecordingEffects : Effects {
     override fun warn(remaining: Duration) = record("사전 경고 $remaining")
     override fun showOverlay(resetAt: Instant) = record("올리기 $resetAt")
     override fun hideOverlay() = record("내리기")
+    override fun pushOutPip() = record("밀어내기")
     override fun showPermissionGuide(problem: PermissionProblem) = record("안내 띄우기 $problem")
     override fun hidePermissionGuide() = record("안내 거두기")
     override fun canOverlay(): Boolean = canOverlay

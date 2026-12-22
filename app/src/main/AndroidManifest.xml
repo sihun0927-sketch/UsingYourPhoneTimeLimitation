@@ -33,6 +33,17 @@
             </intent-filter>
         </activity>
 
+        <!-- 밀어내기용 화면. 보이지 않고 최근 앱에도 남지 않는다. PiP 화면이 되며 크기가 바뀌어도 다시 만들지 않는다. -->
+        <activity
+            android:name=".service.PushOutActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".service.LimitService"
             android:exported="false"

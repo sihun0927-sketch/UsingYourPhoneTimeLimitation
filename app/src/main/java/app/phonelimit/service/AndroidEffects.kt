@@ -10,7 +10,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 
-/** 판단 결과를 알림과 차단 화면으로 드러낸다. 메인 스레드에서만 부른다. */
+/** 판단 결과를 알림, 차단 화면, 밀어내기로 드러낸다. 메인 스레드에서만 부른다. */
 class AndroidEffects(private val context: Context) : Effects {
     private val overlay by lazy { BlockOverlay(context) }
 
@@ -30,6 +30,8 @@ class AndroidEffects(private val context: Context) : Effects {
     override fun showOverlay(resetAt: Instant) = overlay.show(resetAt)
 
     override fun hideOverlay() = overlay.hide()
+
+    override fun pushOutPip() = PushOutActivity.start(context)
 
     override fun showPermissionGuide(problem: PermissionProblem) = Notifications.permissionNeeded(context, problem)
 
