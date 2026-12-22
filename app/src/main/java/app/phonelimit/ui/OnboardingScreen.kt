@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -134,7 +136,10 @@ private fun ExemptStep(model: AppViewModel, modifier: Modifier) {
             "메신저, 인증 앱, 지도, 은행 앱이 필요한지 확인하세요.",
     )
     AppSearchField(query) { query = it }
-    LazyColumn(modifier) {
+    val list = rememberLazyListState()
+    // 목록을 내려 둔 채 검색해도 맨 위의 결과부터 보이게 한다.
+    LaunchedEffect(query) { if (query.isNotBlank()) list.scrollToItem(0) }
+    LazyColumn(modifier, state = list) {
         if (apps != null && query.isNotBlank() && alwaysExempt.isEmpty() && selectable.isEmpty()) {
             item { NoAppFound() }
         }

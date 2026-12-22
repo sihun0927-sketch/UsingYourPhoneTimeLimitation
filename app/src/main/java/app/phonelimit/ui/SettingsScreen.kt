@@ -64,7 +64,8 @@ fun SettingsScreen(state: AppState.Settings, model: AppViewModel) {
                 TextButton(onClick = { model.cancelPendingExempt(app.pkg) }) { Text("취소") }
             }
         }
-        item {
+        // 예외 앱을 추가하면 위의 줄 수가 바뀐다. 그래도 검색상자가 새로 만들어져 자판이 닫히지 않게 키를 고정한다.
+        item(key = ADD_SECTION_KEY) {
             OutlinedButton(
                 onClick = {
                     adding = !adding
@@ -87,6 +88,8 @@ fun SettingsScreen(state: AppState.Settings, model: AppViewModel) {
         }
     }
 }
+
+private const val ADD_SECTION_KEY = "앱 추가"
 
 @Composable
 private fun LimitSection(state: AppState.Settings, nextDay: String, model: AppViewModel) {
