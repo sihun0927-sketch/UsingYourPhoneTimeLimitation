@@ -40,4 +40,6 @@ class AndroidEffects(private val context: Context) : Effects {
     override fun canOverlay(): Boolean = Permissions.canOverlay(context)
 
     override fun canPip(): Boolean = Permissions.canPip(context)
+
+    override fun isDeviceAdmin(): Boolean = Permissions.isDeviceAdmin(context)
 }

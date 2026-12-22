@@ -31,4 +31,7 @@ interface Effects {
 
     /** 이 앱의 PiP 허용이 켜져 있는지. 꺼져 있으면 밀어낼 수 없다. */
     fun canPip(): Boolean
+
+    /** 이 앱의 기기 관리자가 켜져 있는지. 꺼져 있어도 측정과 차단은 그대로 한다. */
+    fun isDeviceAdmin(): Boolean
 }

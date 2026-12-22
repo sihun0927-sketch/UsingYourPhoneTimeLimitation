@@ -11,5 +11,6 @@ class PermissionTextTest {
         assertEquals("차단 화면을 띄울 수 없습니다", PermissionProblem.OVERLAY.message)
         assertEquals("PiP 화면을 밀어낼 수 없습니다", PermissionProblem.PIP.message)
         assertEquals("사전 경고를 보낼 수 없습니다", PermissionProblem.NOTIFICATIONS.message)
+        assertEquals("강제 중지를 막을 수 없습니다", PermissionProblem.DEVICE_ADMIN.message)
     }
 }

@@ -76,6 +76,7 @@ class LimitLoop(
                 pip = canPip,
                 // 알림이 꺼져 있으면 권한 안내도 보낼 수 없어, 여기서는 따지지 않는다.
                 notifications = true,
+                deviceAdmin = effects.isDeviceAdmin(),
             ),
         )
     }

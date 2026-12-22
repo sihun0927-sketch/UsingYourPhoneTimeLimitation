@@ -14,6 +14,9 @@ enum class PermissionProblem {
     /** 알림이 꺼져 사전 경고를 보낼 수 없다. */
     NOTIFICATIONS,
 
+    /** 기기 관리자가 꺼져 강제 중지를 막을 수 없다. */
+    DEVICE_ADMIN,
+
     ;
 
     companion object {
@@ -23,11 +26,13 @@ enum class PermissionProblem {
             overlay: Boolean,
             pip: Boolean,
             notifications: Boolean,
+            deviceAdmin: Boolean,
         ): PermissionProblem? = when {
             !usageAccess -> USAGE_ACCESS
             !overlay -> OVERLAY
             !pip -> PIP
             !notifications -> NOTIFICATIONS
+            !deviceAdmin -> DEVICE_ADMIN
             else -> null
         }
     }
