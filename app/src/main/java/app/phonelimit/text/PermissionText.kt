@@ -7,5 +7,6 @@ internal val PermissionProblem.message: String
     get() = when (this) {
         PermissionProblem.USAGE_ACCESS -> "측정이 멈췄습니다"
         PermissionProblem.OVERLAY -> "차단 화면을 띄울 수 없습니다"
+        PermissionProblem.PIP -> "PiP 화면을 밀어낼 수 없습니다"
         PermissionProblem.NOTIFICATIONS -> "사전 경고를 보낼 수 없습니다"
     }

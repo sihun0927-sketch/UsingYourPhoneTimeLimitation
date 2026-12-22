@@ -8,6 +8,9 @@ enum class PermissionProblem {
     /** 다른 앱 위에 표시가 꺼져 차단 화면을 띄울 수 없다. */
     OVERLAY,
 
+    /** PiP 허용이 꺼져 PiP 화면을 밀어낼 수 없다. */
+    PIP,
+
     /** 알림이 꺼져 사전 경고를 보낼 수 없다. */
     NOTIFICATIONS,
 
@@ -15,9 +18,15 @@ enum class PermissionProblem {
 
     companion object {
         /** 켜져 있는 권한으로 문제를 고른다. 모두 켜져 있으면 `null`이다. */
-        fun of(usageAccess: Boolean, overlay: Boolean, notifications: Boolean): PermissionProblem? = when {
+        fun of(
+            usageAccess: Boolean,
+            overlay: Boolean,
+            pip: Boolean,
+            notifications: Boolean,
+        ): PermissionProblem? = when {
             !usageAccess -> USAGE_ACCESS
             !overlay -> OVERLAY
+            !pip -> PIP
             !notifications -> NOTIFICATIONS
             else -> null
         }

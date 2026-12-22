@@ -149,6 +149,36 @@ class LimitLoopTest {
     }
 
     @Test
+    fun `PiP 허용이 꺼져 있으면 밀어내지 않고 덮지도 않으며 다시 켜지면 밀어낸다`() = runTest {
+        effects.canPip = false
+        start(FakeJudge(covering.copy(cover = false, pushOut = true)))
+        assertEquals(0, effects.log.count { it == "밀어내기" })
+        assertEquals(listOf("내리기"), effects.overlay())
+        effects.canPip = true
+        nextJudgement()
+        assertEquals(1, effects.log.count { it == "밀어내기" })
+    }
+
+    @Test
+    fun `PiP 허용이 꺼져 있어도 덮어야 하면 차단 화면을 올린다`() = runTest {
+        effects.canPip = false
+        start(FakeJudge(covering))
+        assertEquals(listOf("올리기 2026-12-20T19:00:00Z"), effects.overlay())
+    }
+
+    @Test
+    fun `PiP 허용이 꺼진 순간에도 권한 안내를 한 번 띄우고 돌아오면 거둔다`() = runTest {
+        effects.canPip = false
+        start(FakeJudge(normal))
+        nextJudgement()
+        assertEquals(listOf("안내 띄우기 PIP"), effects.guides())
+        effects.canPip = true
+        nextJudgement()
+        nextJudgement()
+        assertEquals(listOf("안내 띄우기 PIP", "안내 거두기"), effects.guides())
+    }
+
+    @Test
     fun `측정이 멈춘 순간 권한 안내를 한 번 띄우고 돌아오면 거둔다`() = runTest {
         val stopped = normal.copy(measuring = false)
         start(FakeJudge(normal, stopped, stopped, normal, normal))
@@ -333,6 +363,7 @@ private class MarkingDispatcher(private val delegate: CoroutineDispatcher) : Cor
 private class RecordingEffects : Effects {
     val log = mutableListOf<String>()
     var canOverlay = true
+    var canPip = true
     var onEffect: () -> Unit = {}
 
     fun warnings() = log.filter { it.startsWith("사전 경고") }
@@ -347,6 +378,7 @@ private class RecordingEffects : Effects {
     override fun showPermissionGuide(problem: PermissionProblem) = record("안내 띄우기 $problem")
     override fun hidePermissionGuide() = record("안내 거두기")
     override fun canOverlay(): Boolean = canOverlay
+    override fun canPip(): Boolean = canPip
 
     private fun record(effect: String) {
         onEffect()

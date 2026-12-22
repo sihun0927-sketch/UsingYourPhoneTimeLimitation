@@ -28,4 +28,7 @@ interface Effects {
 
     /** 차단 화면을 덮고 밀어낼 권한이 있는지. */
     fun canOverlay(): Boolean
+
+    /** 이 앱의 PiP 허용이 켜져 있는지. 꺼져 있으면 밀어낼 수 없다. */
+    fun canPip(): Boolean
 }
