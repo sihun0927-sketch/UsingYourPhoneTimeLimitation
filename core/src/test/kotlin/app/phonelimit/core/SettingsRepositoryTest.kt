@@ -6,6 +6,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -125,11 +126,28 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `범위를 벗어난 값은 범위 안으로 맞춘 값으로 분류한다`() {
-        val longest = LimitState(hours(24), null)
-        val shortest = LimitState(Duration.ofMinutes(15), null)
-        checkLimitChange(longest, hours(30), LimitChange.NONE, saved = longest)
-        checkLimitChange(shortest, Duration.ofMinutes(1), LimitChange.NONE, saved = shortest)
+    fun `범위 밖의 일일 한도로 바꾸면 저장하지 않고 이유를 돌려준다`() = runTest {
+        val store = FakeStore(setUp.copy(limit = fourHoursPending))
+        assertEquals(LimitRejection.TOO_SHORT, repository(store).changeLimit(minutes(14)))
+        assertEquals(LimitRejection.TOO_LONG, repository(store).changeLimit(minutes(1441)))
+        assertEquals(setUp.copy(limit = fourHoursPending), store.saved)
+    }
+
+    @Test
+    fun `범위의 양 끝은 저장한다`() = runTest {
+        val store = FakeStore(setUp)
+        assertNull(repository(store).changeLimit(minutes(15)))
+        assertEquals(LimitState(minutes(15), null), store.saved.limit)
+        assertNull(repository(store).changeLimit(hours(24)))
+        assertEquals(LimitState(minutes(15), PendingLimit(hours(24), nextReset)), store.saved.limit)
+    }
+
+    @Test
+    fun `범위 밖의 일일 한도로는 첫 설정을 마치지 않고 이유를 돌려준다`() = runTest {
+        val store = FakeStore(Persisted())
+        assertEquals(LimitRejection.TOO_SHORT, repository(store).completeOnboarding(minutes(14), setOf("maps")))
+        assertEquals(LimitRejection.TOO_LONG, repository(store).completeOnboarding(minutes(1441), setOf("maps")))
+        assertEquals(Persisted(), store.saved)
     }
 
     @Test

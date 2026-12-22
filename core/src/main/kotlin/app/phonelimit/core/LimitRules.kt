@@ -39,16 +39,16 @@ data class LimitPreview(
 
 /** 일일 한도의 설정 변경 규칙. */
 internal object LimitRules {
-    /** [state]에 [requested]를 요청하면 무엇이 되는지 정한다. [state]는 적용 시각이 지난 예약을 반영한 값이다. */
-    fun classify(state: LimitState, requested: Duration): LimitChange {
-        val value = inRange(requested)
-        return when {
-            value == state.pending?.value -> LimitChange.NONE
-            value > state.current -> LimitChange.FROM_NEXT_DAY
-            value < state.current -> LimitChange.IMMEDIATE
-            state.pending != null -> LimitChange.CANCEL_PENDING_ONLY
-            else -> LimitChange.NONE
-        }
+    /**
+     * [state]에 [requested]를 요청하면 무엇이 되는지 정한다. [state]는 적용 시각이 지난 예약을 반영한 값이고,
+     * [requested]는 일일 한도로 받을 수 있는 값이다.
+     */
+    fun classify(state: LimitState, requested: Duration): LimitChange = when {
+        requested == state.pending?.value -> LimitChange.NONE
+        requested > state.current -> LimitChange.FROM_NEXT_DAY
+        requested < state.current -> LimitChange.IMMEDIATE
+        state.pending != null -> LimitChange.CANCEL_PENDING_ONLY
+        else -> LimitChange.NONE
     }
 
     /** [classify]의 결과와, 그때 [state]의 예약이 취소되는지를 함께 돌려준다. */
@@ -61,10 +61,9 @@ internal object LimitRules {
     /** [classify]가 정한 대로 바꾼다. 적용 시각이 지난 예약은 먼저 현재 값으로 올린다. */
     fun change(state: LimitState, requested: Duration, now: Instant, zone: ZoneId): LimitState {
         val resolved = resolve(state, now)
-        val value = inRange(requested)
         return when (classify(resolved, requested)) {
-            LimitChange.FROM_NEXT_DAY -> resolved.copy(pending = PendingLimit(value, UsageDay.at(now, zone).end))
-            LimitChange.IMMEDIATE -> LimitState(value, null)
+            LimitChange.FROM_NEXT_DAY -> resolved.copy(pending = PendingLimit(requested, UsageDay.at(now, zone).end))
+            LimitChange.IMMEDIATE -> LimitState(requested, null)
             LimitChange.CANCEL_PENDING_ONLY -> cancelPending(resolved)
             LimitChange.NONE -> resolved
         }
@@ -77,6 +76,4 @@ internal object LimitRules {
     }
 
     fun cancelPending(state: LimitState): LimitState = state.copy(pending = null)
-
-    private fun inRange(requested: Duration): Duration = requested.coerceIn(Config.MIN_LIMIT, Config.MAX_LIMIT)
 }

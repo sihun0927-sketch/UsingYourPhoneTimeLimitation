@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -125,14 +127,24 @@ private fun PermissionRow(name: String, reason: String, granted: Boolean, open: 
 @Composable
 private fun ExemptStep(model: AppViewModel, modifier: Modifier) {
     val apps = model.apps
+    var query by rememberSaveable { mutableStateOf("") }
+    val alwaysExempt = searchApps(apps?.alwaysExempt.orEmpty(), query)
+    val selectable = searchApps(apps?.selectable.orEmpty(), query)
     Text("예외 앱 고르기", style = MaterialTheme.typography.headlineMedium)
     Text(
         "차단 중에는 여기서 고른 앱만 쓸 수 있습니다. 연장은 없고, 나중에 추가한 앱은 다음 날부터 적용됩니다. " +
             "메신저, 인증 앱, 지도, 은행 앱이 필요한지 확인하세요.",
     )
-    LazyColumn(modifier) {
-        items(apps?.alwaysExempt.orEmpty(), key = { it.pkg }) { AppRow(it.label) { Text("항상 예외") } }
-        items(apps?.selectable.orEmpty(), key = { it.pkg }) { app ->
+    AppSearchField(query) { query = it }
+    val list = rememberLazyListState()
+    // 목록을 내려 둔 채 검색해도 맨 위의 결과부터 보이게 한다.
+    LaunchedEffect(query) { if (query.isNotBlank()) list.scrollToItem(0) }
+    LazyColumn(modifier, state = list) {
+        if (apps != null && query.isNotBlank() && alwaysExempt.isEmpty() && selectable.isEmpty()) {
+            item { NoAppFound() }
+        }
+        items(alwaysExempt, key = { it.pkg }) { AppRow(it.label) { Text("항상 예외") } }
+        items(selectable, key = { it.pkg }) { app ->
             val chosen = app.pkg in model.draft.exempt
             AppRow(
                 app.label,
@@ -153,15 +165,15 @@ private fun LimitStep(model: AppViewModel, modifier: Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("일일 한도 정하기", style = MaterialTheme.typography.headlineMedium)
         draft.average?.let { Text("지난 ${Config.HISTORY_DAYS}일 하루 평균 약 ${formatDuration(it)}") }
-        draft.limit?.let { limit ->
+        draft.limitInput?.let { input ->
             draft.suggested?.let { Text("제안하는 일일 한도 ${formatDuration(it)}") }
-            LimitStepper(limit, model::setDraftLimit)
+            LimitEditor(input, model::setDraftLimit)
         }
         Text("일일 한도를 나중에 늘리면 다음 사용일부터 적용됩니다.")
     }
     Button(
         onClick = model::completeOnboarding,
-        enabled = draft.limit != null,
+        enabled = draft.limitInput?.limit != null,
         modifier = Modifier.fillMaxWidth(),
     ) { Text("시작") }
 }

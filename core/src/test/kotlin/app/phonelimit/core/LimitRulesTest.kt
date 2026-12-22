@@ -48,12 +48,6 @@ class LimitRulesTest {
     }
 
     @Test
-    fun `범위를 벗어난 값은 범위 안으로 맞춘다`() {
-        assertEquals(Duration.ofMinutes(15), LimitRules.change(threeHours, Duration.ofMinutes(1), now, kst).current)
-        assertEquals(hours(24), LimitRules.change(threeHours, hours(30), now, kst).pending!!.value)
-    }
-
-    @Test
     fun `적용 시각이 지난 예약은 적용된 값으로 보고 바꾼다`() {
         val state = LimitRules.change(fourHoursPending, Duration.ofMinutes(210), nextReset, kst)
         assertEquals(LimitState(Duration.ofMinutes(210), null), state)

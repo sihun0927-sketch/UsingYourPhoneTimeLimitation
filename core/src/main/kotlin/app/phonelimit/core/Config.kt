@@ -19,7 +19,7 @@ object Config {
     /** 사용 기록을 확인하는 주기. */
     const val POLL_INTERVAL_MS = 1000L
 
-    /** 일일 한도의 입력 단위(분). */
+    /** 15분 단추가 한 번에 바꾸는 폭이자 첫 설정의 제안값을 내려 맞추는 단위(분). */
     const val LIMIT_STEP_MINUTES = 15
 
     /** 일일 한도의 허용 범위. */
