@@ -315,4 +315,42 @@ class UsageReplayerTest {
         )
         assertEquals(minutes(30), replay(events, t("10:00"), ExemptChange(Instant.EPOCH, setOf("maps"))).usage)
     }
+
+    /** 2026-12-22 SM-S948N에서 유튜브의 PiP 화면을 띄운 채 화면을 껐다 켜고 잠금을 풀었을 때의 순서. */
+    @Test
+    fun `화면이 켜진 동안 재개 기록 없이 일시정지만 온 앱은 그때부터 보인다`() {
+        val events = on(t("18:44")) + listOf(
+            resumed(t("18:45:57"), "youtube"),
+            paused(t("18:46:02"), "youtube"),
+            resumed(t("18:46:02"), "launcher"),
+            ScreenOff(t("18:46:03")),
+            paused(t("18:46:04"), "launcher"),
+            stopped(t("18:46:04"), "youtube"),
+            stopped(t("18:46:04"), "launcher"),
+            KeyguardShown(t("18:46:04")),
+            ScreenOn(t("20:06:01")),
+            paused(t("20:06:05"), "youtube"),
+            resumed(t("20:06:05"), "launcher"),
+            KeyguardHidden(t("20:06:05")),
+        )
+        val visible = replay(events, t("20:06:10")).visible
+        assertEquals(setOf(VisibleApp("youtube", t("20:06:05")), VisibleApp("launcher", null)), visible)
+
+        val afterStop = replay(events + stopped(t("20:06:11"), "youtube"), t("20:06:12")).visible
+        assertEquals(setOf(VisibleApp("launcher", null)), afterStop)
+    }
+
+    @Test
+    fun `화면이 꺼진 동안 재개 기록 없이 온 일시정지는 다시 켜도 보이지 않는다`() {
+        val events = on(t("09:00")) + listOf(
+            resumed(t("09:00"), "a"),
+            ScreenOff(t("09:10")),
+            paused(t("09:10"), "a"),
+            resumed(t("09:11"), "b", "First"),
+            paused(t("09:11"), "b", "Second"),
+            stopped(t("09:11"), "b", "First"),
+            ScreenOn(t("09:20")),
+        )
+        assertEquals(UsageSnapshot(minutes(10), emptySet()), replay(events, t("09:30")))
+    }
 }

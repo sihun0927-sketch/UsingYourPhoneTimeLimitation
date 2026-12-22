@@ -41,7 +41,7 @@ internal class UsageReplayer(
     private fun apply(event: UsageEvent) {
         when (event) {
             is AppResumed -> shown.getOrPut(event.pkg, ::ShownScreens).resume(event.cls)
-            is AppPaused -> shown[event.pkg]?.pause(event.cls, event.time)
+            is AppPaused -> pause(event)
             is AppStopped -> shown[event.pkg]?.let {
                 it.stop(event.cls, event.time)
                 if (it.isEmpty) shown -= event.pkg
@@ -57,6 +57,15 @@ internal class UsageReplayer(
         }
     }
 
+    /**
+     * PiP 화면을 띄운 채 화면을 껐다 켜면 재개 없이 일시정지만 온다. 화면이 꺼진 동안 온 것은 꺼지기 전 화면의 늦은 기록이라 무시한다.
+     * 대가: 켜진 동안 재개 없이 일시정지만 남기고 멈춤을 남기지 않는 앱은 화면이 꺼질 때까지 보이는 것으로 남는다.
+     */
+    private fun pause(event: AppPaused) {
+        val paused = shown[event.pkg]?.pause(event.cls, event.time) ?: false
+        if (!paused && screenOn) shown.getOrPut(event.pkg, ::ShownScreens).appearPaused(event.cls, event.time)
+    }
+
     /** 마지막 이벤트부터 [end]까지 지금 상태가 이어졌을 때 [day] 안에서 더해지는 사용 시간. */
     private fun usageUntil(end: Instant): Duration {
         val apps = visible.map(VisibleApp::pkg)
@@ -70,7 +79,7 @@ internal class UsageReplayer(
     }
 }
 
-/** 한 앱의 화면 가운데 재개된 뒤 아직 멈추지 않은 것. */
+/** 한 앱의 화면 가운데 재개되거나 일시정지된 채 나타난 뒤 아직 멈추지 않은 것. */
 private class ShownScreens {
     /**
      * 화면의 클래스와, 그 클래스의 앞 화면에서 아직 오지 않은 멈춤의 수.
@@ -81,7 +90,7 @@ private class ShownScreens {
     private val resumed = mutableMapOf<String, Int>()
     private val paused = mutableMapOf<String, Int>()
 
-    /** 재개된 화면이 마지막으로 없어진 때. */
+    /** 재개된 화면이 마지막으로 없어지거나, 일시정지된 화면이 마지막으로 나타난 때. */
     private var pausedAt: Instant? = null
 
     val isEmpty get() = resumed.isEmpty() && paused.isEmpty()
@@ -90,9 +99,15 @@ private class ShownScreens {
         resumed[cls] = paused.remove(cls)?.plus(1) ?: resumed[cls] ?: 0
     }
 
-    fun pause(cls: String, at: Instant) {
-        paused[cls] = resumed.remove(cls) ?: return
+    /** 재개된 화면이 아니면 아무것도 바꾸지 않고 false를 돌려준다. */
+    fun pause(cls: String, at: Instant): Boolean {
+        paused[cls] = resumed.remove(cls) ?: return false
         pausedAt = at
+        return true
+    }
+
+    fun appearPaused(cls: String, at: Instant) {
+        if (paused.putIfAbsent(cls, 0) == null) pausedAt = at
     }
 
     fun stop(cls: String, at: Instant) {
