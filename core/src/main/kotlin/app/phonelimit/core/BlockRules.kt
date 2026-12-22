@@ -6,7 +6,7 @@ import java.time.Instant
 /** 지금 낼 사전 경고와, 그것을 낸 뒤의 발송 기록. */
 data class WarningDue(val thresholdMinutes: Int, val fired: Set<Int>)
 
-/** [at]에 [apps]를 밀어냈다. */
+/** [at]에 [apps]를 밀어내라고 판단했다. */
 data class PushOut(val at: Instant, val apps: Set<VisibleApp>)
 
 /** 차단, 밀어내기, 사전 경고의 규칙. */

@@ -283,6 +283,17 @@ class UsageReplayerTest {
     }
 
     @Test
+    fun `앞 화면이 일시정지 기록 없이 멈추면 그때부터 일시정지된 화면으로만 보이는 것이다`() {
+        val events = on(t("09:00")) + listOf(
+            resumed(t("09:00"), "a", "Under"),
+            paused(t("09:05"), "a", "Under"),
+            resumed(t("09:05"), "a", "Dialog"),
+            stopped(t("09:10"), "a", "Dialog"),
+        )
+        assertEquals(setOf(VisibleApp("a", t("09:10"))), replay(events, t("09:12")).visible)
+    }
+
+    @Test
     fun `예외 앱 위에 다른 앱이 일시정지된 채 보이는 시간은 센다`() {
         val events = on(t("09:00")) + listOf(
             resumed(t("09:00"), "youtube"),

@@ -43,7 +43,7 @@ internal class UsageReplayer(
             is AppResumed -> shown.getOrPut(event.pkg, ::ShownScreens).resume(event.cls)
             is AppPaused -> shown[event.pkg]?.pause(event.cls, event.time)
             is AppStopped -> shown[event.pkg]?.let {
-                it.stop(event.cls)
+                it.stop(event.cls, event.time)
                 if (it.isEmpty) shown -= event.pkg
             }
             is ScreenOn -> screenOn = true
@@ -73,35 +73,37 @@ internal class UsageReplayer(
 /** 한 앱의 화면 가운데 재개된 뒤 아직 멈추지 않은 것. */
 private class ShownScreens {
     /**
-     * 재개된 화면의 클래스와, 앞으로 올 앞 화면의 멈춤 수.
+     * 화면의 클래스와, 그 클래스의 앞 화면에서 아직 오지 않은 멈춤의 수.
      * 같은 클래스의 화면을 위에 하나 더 열면 앞 화면의 멈춤이 뒤 화면의 재개보다 늦게 오는데, 기록만으로는 둘을 구별할 수 없다.
+     * 그래서 일시정지됐다가 멈춤 없이 다시 재개될 때마다, 재개된 상태에서 오는 멈춤 하나를 앞 화면의 것으로 보고 무시한다.
+     * 대가: PiP 화면을 키운 직후 앱이 비정상 종료되면 그 하나뿐인 멈춤을 무시해, 화면이 꺼지거나 그 앱을 다시 열고 나갈 때까지 보이는 것으로 남는다.
      */
     private val resumed = mutableMapOf<String, Int>()
     private val paused = mutableMapOf<String, Int>()
-    private var lastPausedAt: Instant? = null
+
+    /** 재개된 화면이 마지막으로 없어진 때. */
+    private var pausedAt: Instant? = null
 
     val isEmpty get() = resumed.isEmpty() && paused.isEmpty()
 
     fun resume(cls: String) {
-        // 멈춤 없이 다시 재개됐으면 앞 화면의 멈춤이 아직 오지 않은 것일 수 있다.
-        val pendingStops = paused.remove(cls)?.plus(1) ?: resumed[cls] ?: 0
-        resumed[cls] = pendingStops
+        resumed[cls] = paused.remove(cls)?.plus(1) ?: resumed[cls] ?: 0
     }
 
     fun pause(cls: String, at: Instant) {
         paused[cls] = resumed.remove(cls) ?: return
-        lastPausedAt = at
+        pausedAt = at
     }
 
-    fun stop(cls: String) {
+    fun stop(cls: String, at: Instant) {
         val pendingStops = resumed[cls] ?: 0
         if (pendingStops > 0) {
             resumed[cls] = pendingStops - 1
             return
         }
-        resumed -= cls
+        if (resumed.remove(cls) != null) pausedAt = at
         paused -= cls
     }
 
-    fun toVisibleApp(pkg: String) = VisibleApp(pkg, lastPausedAt.takeIf { resumed.isEmpty() })
+    fun toVisibleApp(pkg: String) = VisibleApp(pkg, pausedAt.takeIf { resumed.isEmpty() })
 }

@@ -47,6 +47,11 @@ class UsageEventMappingTest {
     }
 
     @Test
+    fun `앱 이벤트의 클래스 이름이 없어도 버리지 않는다`() {
+        assertEquals(AppResumed(at, "a", ""), UsageEventMapping.map(1, t, "a", null))
+    }
+
+    @Test
     fun `앱 이벤트인데 패키지 이름이 없으면 버린다`() {
         assertNull(UsageEventMapping.map(1, t, null, null))
         assertNull(UsageEventMapping.map(2, t, null, null))

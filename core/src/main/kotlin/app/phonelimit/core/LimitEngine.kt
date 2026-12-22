@@ -71,7 +71,7 @@ class LimitEngine(
     /** [currentDay]에서 마지막으로 계산한 사용 시간. */
     private var lastUsage: Duration? = null
 
-    /** 마지막 밀어내기. */
+    /** 밀어내라고 마지막으로 판단한 때와 그 앱. 권한이 없어 실제로는 밀어내지 못했을 수 있다. */
     private var lastPushOut: PushOut? = null
 
     /** 첫 설정 전이면 `null`이다. */

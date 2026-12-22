@@ -17,7 +17,7 @@ import java.time.Duration
 import java.time.Instant
 
 object UsageEventMapping {
-    /** 쓰지 않는 종류이거나, 앱 이벤트인데 패키지 이름이 없으면 `null`이다. */
+    /** 쓰지 않는 종류이거나, 앱 이벤트인데 패키지 이름이 없으면 `null`이다. 클래스 이름이 없으면 빈 이름으로 둔다. */
     fun map(type: Int, timeMs: Long, pkg: String?, cls: String?): UsageEvent? {
         val time = Instant.ofEpochMilli(timeMs)
         return when (type) {
