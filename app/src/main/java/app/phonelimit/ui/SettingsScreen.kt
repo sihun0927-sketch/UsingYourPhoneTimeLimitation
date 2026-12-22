@@ -26,8 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.phonelimit.core.Config
@@ -82,7 +80,7 @@ fun SettingsScreen(state: AppState.Settings, model: AppViewModel) {
             }
         }
         if (adding) {
-            if (apps != null && found.isEmpty()) item { NoAppFound() }
+            if (apps != null && query.isNotBlank() && found.isEmpty()) item { NoAppFound() }
             items(found, key = { it.pkg }) { app ->
                 AppRow(app.label) { TextButton(onClick = { model.addExempt(app.pkg) }) { Text("추가") } }
             }
@@ -158,7 +156,7 @@ private fun NumberField(text: String, unit: String, isError: Boolean, onChange: 
     OutlinedTextField(
         value = text,
         onValueChange = onChange,
-        modifier = Modifier.width(80.dp).semantics { contentDescription = unit },
+        modifier = Modifier.width(80.dp),
         isError = isError,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,

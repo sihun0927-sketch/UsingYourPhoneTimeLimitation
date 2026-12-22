@@ -135,7 +135,9 @@ private fun ExemptStep(model: AppViewModel, modifier: Modifier) {
     )
     AppSearchField(query) { query = it }
     LazyColumn(modifier) {
-        if (apps != null && alwaysExempt.isEmpty() && selectable.isEmpty()) item { NoAppFound() }
+        if (apps != null && query.isNotBlank() && alwaysExempt.isEmpty() && selectable.isEmpty()) {
+            item { NoAppFound() }
+        }
         items(alwaysExempt, key = { it.pkg }) { AppRow(it.label) { Text("항상 예외") } }
         items(selectable, key = { it.pkg }) { app ->
             val chosen = app.pkg in model.draft.exempt
