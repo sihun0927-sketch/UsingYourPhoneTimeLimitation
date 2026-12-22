@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
@@ -42,23 +44,30 @@ import java.time.ZoneId
 fun SettingsScreen(state: AppState.Settings, model: AppViewModel) {
     var adding by rememberSaveable { mutableStateOf(false) }
     val apps = model.apps
+    val alwaysExempt = apps?.alwaysExempt.orEmpty()
     val selectable = apps?.selectable.orEmpty()
+    val exempt = selectable.filter { it.pkg in state.current.exempt }
+    val pendingExempt = selectable.filter { it.pkg in state.current.pendingExempt }
     val addable = selectable.filter { it.pkg !in state.current.exempt && it.pkg !in state.current.pendingExempt }
     var query by rememberSaveable { mutableStateOf("") }
     val found = searchApps(addable, query)
+    val list = rememberLazyListState()
+    // 검색상자를 위로 올려 결과가 자판에 가리지 않게 한다. 그 위에는 일일 한도, 예외 앱 제목, 예외 앱의 줄이 있다.
+    val addSectionIndex = 2 + alwaysExempt.size + exempt.size + pendingExempt.size
+    LaunchedEffect(query) { if (query.isNotBlank()) list.scrollToItem(addSectionIndex) }
     val nextDay = "다음 사용일(${formatTime(state.current.nextDayStart, ZoneId.systemDefault())})부터 적용됩니다"
 
-    LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp), state = list) {
         item { LimitSection(state, nextDay, model) }
         item {
             SectionTitle("예외 앱")
             Text("빼면 바로 적용됩니다. 다시 추가하면 다음 사용일부터 적용됩니다.")
         }
-        items(apps?.alwaysExempt.orEmpty(), key = { it.pkg }) { AppRow(it.label) { Text("항상 예외") } }
-        items(selectable.filter { it.pkg in state.current.exempt }, key = { it.pkg }) { app ->
+        items(alwaysExempt, key = { it.pkg }) { AppRow(it.label) { Text("항상 예외") } }
+        items(exempt, key = { it.pkg }) { app ->
             AppRow(app.label) { TextButton(onClick = { model.removeExempt(app.pkg) }) { Text("빼기") } }
         }
-        items(selectable.filter { it.pkg in state.current.pendingExempt }, key = { it.pkg }) { app ->
+        items(pendingExempt, key = { it.pkg }) { app ->
             AppRow(app.label) {
                 Text("다음 사용일부터")
                 TextButton(onClick = { model.cancelPendingExempt(app.pkg) }) { Text("취소") }
