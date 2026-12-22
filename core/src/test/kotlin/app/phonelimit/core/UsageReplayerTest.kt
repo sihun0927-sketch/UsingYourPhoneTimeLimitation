@@ -253,6 +253,18 @@ class UsageReplayerTest {
     }
 
     @Test
+    fun `앞 화면의 것으로 보고 무시하는 멈춤은 다시 재개될 때마다 하나뿐이다`() {
+        val events = on(t("09:00")) + listOf(
+            resumed(t("09:00"), "a"),
+            paused(t("09:05"), "a"),
+            resumed(t("09:05"), "a"),
+            stopped(t("09:06"), "a"),
+            stopped(t("09:10"), "a"),
+        )
+        assertEquals(UsageSnapshot(minutes(10), emptySet()), replay(events, t("09:20")))
+    }
+
+    @Test
     fun `일시정지됐다 다시 재개된 화면이 다시 일시정지된 뒤 멈추면 보이지 않는다`() {
         val events = on(t("09:00")) + listOf(
             resumed(t("09:00"), "a"),
